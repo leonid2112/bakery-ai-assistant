@@ -261,3 +261,13 @@ def test_real_api_smoke():
     result = answer_question("כמה עולה קרואסון שוקולד?", [], KNOWLEDGE)
     assert result["status"] in ("answered", "insufficient_info")
     assert set(result["source_ids"]) <= {"prod-001", "prod-002", "promo-001", "policy-001"}
+
+
+def test_several_undated_promotions_get_a_plural_note(monkeypatch):
+    knowledge = copy.deepcopy(KNOWLEDGE)
+    knowledge["promotions"].append(dict(knowledge["promotions"][0], id="promo-009", title="מבצע נוסף"))
+    monkeypatch.setattr(llm, "complete_json", lambda system, user, **kw: {
+        "answer": "יש שני מבצעים.", "source_ids": ["promo-001", "promo-009"], "status": "answered"})
+    result = answer_question("אילו מבצעים יש?", [], knowledge)
+    assert knowledge_chat.NOTE_PROMOS_NO_DATES in result["answer"]
+    assert knowledge_chat.NOTE_PROMO_NO_DATES not in result["answer"]
