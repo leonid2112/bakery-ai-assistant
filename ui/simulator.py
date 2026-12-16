@@ -37,7 +37,7 @@ DEFAULTS = {
     "sim_error": None,
     "sim_run": 0,          # distinguishes widgets of separate sessions
     "sim_mock": False,     # True when the current session used the dev mock
-    "sim_speech": {},      # message hash -> mp3 bytes, or None after a failure
+    "sim_speech": {},      # message hash -> audio bytes, or None after a failure
 }
 
 
@@ -254,7 +254,7 @@ def _render_voice_output(line: str) -> None:
             print(f"[simulator] {type(exc).__name__}: {exc}")
             cache[key] = None
     if cache[key]:
-        st.audio(cache[key], format="audio/mpeg", autoplay=fresh)
+        st.audio(cache[key], format=audio.audio_format(cache[key]), autoplay=fresh)
     else:
         st.caption("השמעת הקול לא זמינה כרגע. ממשיכים בטקסט.")
 

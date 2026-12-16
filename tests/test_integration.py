@@ -196,3 +196,45 @@ def test_blank_base_url_is_ignored(backend, monkeypatch):
     monkeypatch.setenv("OPENAI_BASE_URL", "")
     AppTest.from_file("../app.py", default_timeout=15).run()
     assert "OPENAI_BASE_URL" not in os.environ
+
+
+def _fake_gemini(monkeypatch, part):
+    import io
+    import json
+    sent = {}
+
+    def urlopen(request, timeout):
+        sent.update(url=request.full_url, key=request.get_header("X-goog-api-key"),
+                    body=json.loads(request.data))
+        return io.BytesIO(json.dumps(
+            {"steps": [{"type": "model_output", "content": [part]}]}).encode())
+
+    monkeypatch.setattr(audio.urllib.request, "urlopen", urlopen)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-not-a-key")
+    monkeypatch.setenv("OPENAI_BASE_URL",
+                       "https://generativelanguage.googleapis.com/v1beta/openai/")
+    return sent
+
+
+def test_gemini_speech_uses_shared_google_key(monkeypatch):
+    sent = _fake_gemini(monkeypatch, {"type": "audio", "data": "UklGRgAA"})
+    data = audio.synthesize_speech("שלום")
+    assert audio.audio_format(data) == "audio/wav"
+    assert sent["key"] == "test-not-a-key" and "test-not-a-key" not in sent["url"]
+    assert sent["body"]["input"][0]["content"][0]["text"] == "שלום"
+
+
+def test_gemini_transcription_and_silence(monkeypatch):
+    sent = _fake_gemini(monkeypatch, {"type": "text", "text": " שלום "})
+    assert audio.transcribe_audio(b"x", "audio/wav") == "שלום"
+    assert sent["body"]["input"][1]["mime_type"] == "audio/wav"
+    _fake_gemini(monkeypatch, {"type": "text", "text": "NO_SPEECH"})
+    with pytest.raises(audio.AudioUnavailableError):
+        audio.transcribe_audio(b"x", "audio/wav")
+
+
+def test_gemini_unexpected_reply_is_a_clear_error(monkeypatch):
+    _fake_gemini(monkeypatch, {"type": "thought"})
+    with pytest.raises(audio.AudioUnavailableError):
+        audio.synthesize_speech("שלום")
