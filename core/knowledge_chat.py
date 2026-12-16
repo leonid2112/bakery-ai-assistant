@@ -130,8 +130,17 @@ def _mentions(text: str, words: tuple[str, ...]) -> bool:
 
 
 def _numbers(text: str) -> set[str]:
-    """Numbers as normalized strings: '25', '25.0' and '25,0' all become '25'."""
+    """Numbers as normalized strings: '25', '25.0' and '25,0' all become '25'.
+
+    Dates (31.12.2026, 31/12/2026, 2026-12-31) count as day, month and year, so a
+    date written differently from the store still matches it, and '31.12' is not
+    mistaken for a price.
+    """
     found = set()
+    date_pattern = r"\b\d{1,4}[./-]\d{1,2}[./-]\d{1,4}\b"
+    for date_text in re.findall(date_pattern, text):
+        found |= {str(int(part)) for part in re.split(r"[./-]", date_text)}
+    text = re.sub(date_pattern, " ", text)
     for raw in re.findall(r"\d+(?:[.,]\d+)?", text):
         value = float(raw.replace(",", "."))
         found.add(str(int(value)) if value.is_integer() else str(value))

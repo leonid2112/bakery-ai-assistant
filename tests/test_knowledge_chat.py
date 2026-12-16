@@ -239,6 +239,12 @@ def test_situation_question_prefers_policy_over_promotions(no_api_key):
     assert result["source_ids"] == ["policy-002"]
 
 
+def test_date_in_another_format_is_not_read_as_a_price():
+    assert knowledge_chat._numbers("בתוקף עד 31.12.2026") == {"31", "12", "2026"}
+    assert knowledge_chat._numbers("עד 31/12/2026") == knowledge_chat._numbers('"valid_to": "2026-12-31"')
+    assert knowledge_chat._numbers("2 ב-25.5 ש״ח") == {"2", "25.5"}
+
+
 def test_parse_json_handles_fences_and_rejects_non_objects():
     assert llm._parse_json_object('```json\n{"a": 1}\n```') == {"a": 1}
     with pytest.raises(llm.LLMUnavailableError):
