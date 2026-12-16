@@ -84,10 +84,11 @@ def test_promotion_draft_does_not_change_store(monkeypatch):
 # (c) after approval the promotion is saved and re-read ---------------------
 
 def test_approved_promotion_is_saved_and_reread(monkeypatch):
+    before = store.read_knowledge()
     _fake_llm(monkeypatch, lambda m, s, u, **kw: {"promotions": [{
-        "title": "שני ב-50%", "details": "קרואסון חמאה שני ב-50% הנחה",
+        "title": "שני ב-50%", "details": "מוצר שני ב-50% הנחה",
         "product_ids": ["prod-002", "prod-999"], "active": True}]})
-    draft = ingestion.extract_promotion_from_text("קרואסון חמאה שני ב-50%", store.read_knowledge())
+    draft = ingestion.extract_promotion_from_text("מוצר שני ב-50%", before)
     assert any("prod-999" in w for w in draft["warnings"])  # invented id dropped
     _approve(draft)
 
@@ -95,20 +96,25 @@ def test_approved_promotion_is_saved_and_reread(monkeypatch):
     promo = next(p for p in k["promotions"] if p["title"] == "שני ב-50%")
     assert promo["product_ids"] == ["prod-002"]
     assert promo["source"] == ingestion.MANAGER_SOURCE
-    assert promo["id"] == "promo-003"
-    assert len(k["products"]) == 8  # catalog untouched by a promotion
+    assert promo["id"] not in {p["id"] for p in before["promotions"]}
+    assert k["products"] == before["products"]  # catalog untouched by a promotion
 
 
 def test_csv_updates_price_by_id_without_duplicates():
-    csv_bytes = ("id,name,price\nprod-001,קרואסון שוקולד,16\n"
+    before = store.read_knowledge()
+    first, second = before["products"][0], before["products"][1]
+    csv_bytes = (f"id,name,price\n{first['id']},{first['name']},999\n"
+                 f",{second['name']},777\n"  # no id -> matched by name
                  ",מאפין אוכמניות,14\n").encode("utf-8")
     _approve(ingestion.parse_products_file(csv_bytes, "prices.csv"))
     k = store.read_knowledge()
-    croissants = [p for p in k["products"] if p["name"] == "קרואסון שוקולד"]
-    assert len(croissants) == 1 and croissants[0]["price"] == 16
-    assert croissants[0]["source"] == "prices.csv"
+    assert len(k["products"]) == len(before["products"]) + 1
+    by_id = {p["id"]: p for p in k["products"]}
+    assert by_id[first["id"]]["price"] == 999 and by_id[first["id"]]["source"] == "prices.csv"
+    assert by_id[second["id"]]["price"] == 777
     muffin = next(p for p in k["products"] if p["name"] == "מאפין אוכמניות")
-    assert muffin["id"] == "prod-009" and muffin["availability"] == "unknown"
+    assert muffin["id"] not in {p["id"] for p in before["products"]}
+    assert muffin["availability"] == "unknown"
     assert muffin["allergens"] is None  # missing stays unknown, not "none"
 
 
@@ -116,8 +122,9 @@ def test_policies_document_is_split_and_saved():
     text = "החזרות\nמוצר פגום מוחלף מול אחראי משמרת.\n\nניקיון: מנקים את הוויטרינה בסוף משמרת."
     draft = ingestion.parse_policies_text(text, "procedures.txt")
     assert [p["title"] for p in draft["policies"]] == ["החזרות", "ניקיון"]
+    before = len(store.read_knowledge()["policies"])
     _approve(draft)
-    assert len(store.read_knowledge()["policies"]) == 5
+    assert len(store.read_knowledge()["policies"]) == before + 2
 
 
 # (d) invalid input never overwrites data -----------------------------------

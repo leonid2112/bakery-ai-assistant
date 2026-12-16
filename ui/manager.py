@@ -23,11 +23,11 @@ UNKNOWN = "לא ידוע"
 
 # Demo-only sample so the CSV flow can be shown without preparing a file.
 DEMO_CSV = (
-    "id,name,category,price,price_unit,availability,allergens\n"
-    "prod-001,קרואסון שוקולד,מאפים,16,יחידה,available,\n"
-    ",מאפין אוכמניות,מאפים,14,יחידה,,גלוטן; ביצים\n"
+    "name,category,price,price_unit,availability,allergens\n"
+    "קרואסון שוקולד,מאפים מתוקים,5.5,יחידה,available,\n"
+    "מאפין אוכמניות,מאפים מתוקים,9,יחידה,,גלוטן; ביצים\n"
 )
-PROMO_PLACEHOLDER = "לדוגמה: מהיום ועד סוף השבוע – קרואסון חמאה שני ב-50% הנחה"
+PROMO_PLACEHOLDER = "לדוגמה: מהיום ועד סוף השבוע – קרואסון שקדים שני ב-50% הנחה"
 
 
 def render_manager() -> None:
@@ -247,28 +247,35 @@ def _render_catalog(knowledge: dict) -> None:
     origin = "עותק מעודכן (אחרי אישורי מנהל)" if store.is_runtime_copy_active() else "נתוני הדמו המקוריים"
     st.caption(f"{knowledge.get('business_name')} · מטבע: {knowledge.get('currency')} · מקור: {origin}")
 
-    st.markdown("**מוצרים**")
+    st.markdown(f"**מוצרים ({len(knowledge['products'])})**")
+    categories = sorted({p.get("category") or UNKNOWN for p in knowledge["products"]})
+    chosen = st.selectbox("סינון לפי קטגוריה", ["כל הקטגוריות", *categories], key="manager_cat_filter")
+    products = [p for p in knowledge["products"]
+                if chosen == "כל הקטגוריות" or (p.get("category") or UNKNOWN) == chosen]
+    # Name and price first so they stay visible on narrow (phone) screens.
     st.dataframe(pd.DataFrame([{
-        "מזהה": p["id"], "שם": p["name"], "קטגוריה": p.get("category") or UNKNOWN,
+        "שם": p["name"],
         "מחיר": UNKNOWN if p.get("price") is None else f"{p['price']} ₪",
         "יחידה": p.get("price_unit") or UNKNOWN,
         "זמינות": AVAILABILITY_HE.get(p.get("availability"), UNKNOWN),
         "אלרגנים": _allergens_text(p.get("allergens")),
         "כשרות": p.get("kosher_status") or UNKNOWN,
+        "קטגוריה": p.get("category") or UNKNOWN,
+        "מזהה": p["id"],
         "מקור": p.get("source"),
-    } for p in knowledge["products"]]), hide_index=True, use_container_width=True)
+    } for p in products]), hide_index=True, use_container_width=True)
 
     st.markdown("**מבצעים**")
     names = {p["id"]: p["name"] for p in knowledge["products"]}
     st.dataframe(pd.DataFrame([{
-        "מזהה": p["id"], "כותרת": p["title"], "תנאים": p["details"],
+        "כותרת": p["title"], "פעיל": "כן" if p.get("active") else "לא", "תנאים": p["details"],
         "מוצרים": ", ".join(names.get(i, i) for i in p.get("product_ids", [])) or "—",
-        "תוקף": _validity_text(p), "פעיל": "כן" if p.get("active") else "לא", "מקור": p.get("source"),
+        "תוקף": _validity_text(p), "מזהה": p["id"], "מקור": p.get("source"),
     } for p in knowledge["promotions"]]), hide_index=True, use_container_width=True)
 
     st.markdown("**נהלים**")
     st.dataframe(pd.DataFrame([{
-        "מזהה": p["id"], "כותרת": p["title"], "תוכן": p["text"], "מקור": p.get("source"),
+        "כותרת": p["title"], "תוכן": p["text"], "מזהה": p["id"], "מקור": p.get("source"),
     } for p in knowledge["policies"]]), hide_index=True, use_container_width=True)
 
     with st.expander("איפוס לנתוני הדמו"):
