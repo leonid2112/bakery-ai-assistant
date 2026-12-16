@@ -1,0 +1,19 @@
+# Secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+# Local runtime data (data/knowledge.json is the demo seed and stays tracked)
+data/knowledge.runtime.json
+data/.knowledge-*.tmp
+data/*.local.json
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
