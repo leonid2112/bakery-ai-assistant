@@ -19,7 +19,7 @@ if __name__ == "__main__":  # standalone run: make the project root importable
 
 import streamlit as st
 
-from core.knowledge_chat import answer_question, filter_approved_knowledge
+from core.knowledge_chat import DIRECT_LABEL, answer_question, filter_approved_knowledge
 
 AVAILABILITY_LABELS = {"available": "זמין", "unavailable": "לא זמין", "unknown": "לא ידוע"}
 STATUS_LABELS = {"answered": "✅ נענה מהמאגר", "insufficient_info": "⚠️ אין מספיק מידע במאגר", "error": "❌ שגיאה"}
@@ -71,19 +71,52 @@ def _fmt_price(product: dict, currency: str | None) -> str:
     return f"{price} {symbol}" + (f" ל{unit}" if unit else "")
 
 
-def _rtl_table(rows: list[dict]) -> str:
-    """Small right-to-left HTML table (st.dataframe is always left-to-right)."""
-    headers = list(rows[0])
-    head = "".join(f"<th>{html.escape(h)}</th>" for h in headers)
-    body = "".join(
-        "<tr>" + "".join(f"<td>{html.escape(str(row[h]))}</td>" for h in headers) + "</tr>" for row in rows
-    )
-    return f'<table class="chat-rtl-table" dir="rtl"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+def _pill(text: str, kind: str) -> str:
+    """Small colored label: kind is ok / no / unknown."""
+    return f'<span class="chat-pill chat-pill-{kind}">{html.escape(text)}</span>'
+
+
+def _cell(value: str | None) -> str:
+    """Escaped value, or a grey 'לא ידוע' pill when the store has no verified value."""
+    return html.escape(value) if value else _pill("לא ידוע", "unknown")
+
+
+def _product_row(p: dict, currency: str | None) -> str:
+    availability = p.get("availability")
+    if availability == "available":
+        avail = _pill("זמין", "ok")
+    elif availability == "unavailable":
+        avail = _pill("לא זמין", "no")
+    else:
+        avail = _pill("לא ידוע", "unknown")
+    allergens = p.get("allergens")
+    allergens_text = (", ".join(allergens) or "אין רשומים") if isinstance(allergens, list) else None
+    price = _fmt_price(p, currency) if p.get("price") is not None else None
+    cells = [
+        f"<strong>{_cell(p.get('name'))}</strong>",
+        _cell(p.get("category")),
+        _cell(price),
+        avail,
+        _cell(allergens_text),
+        _cell(p.get("kosher_status")),
+    ]
+    # data-label lets the phone layout show each value as "label: value" inside a card.
+    return "<tr>" + "".join(
+        f'<td data-label="{label}">{c}</td>' for label, c in zip(CATALOG_COLUMNS, cells)
+    ) + "</tr>"
+
+
+CATALOG_COLUMNS = ("מוצר", "קטגוריה", "מחיר", "זמינות", "אלרגנים", "כשרות")
+ALL_CATEGORIES = "כל הקטגוריות"
 
 
 def _render_catalog(approved: dict) -> None:
     query = st.text_input("חיפוש מוצר", key="chat_catalog_query", placeholder="למשל: קרואסון").strip()
+    categories = sorted({p.get("category") or "לא ידוע" for p in approved["products"]})
+    category = st.selectbox("קטגוריה", [ALL_CATEGORIES, *categories], key="chat_catalog_category")
     products = approved["products"]
+    if category != ALL_CATEGORIES:
+        products = [p for p in products if (p.get("category") or "לא ידוע") == category]
     if query:
         products = [p for p in products if query in f"{p.get('name', '')} {p.get('category', '')}"]
     if not approved["products"]:
@@ -91,28 +124,30 @@ def _render_catalog(approved: dict) -> None:
     elif not products:
         st.info("לא נמצאו מוצרים מתאימים לחיפוש.")
     else:
-        rows = [
-            {
-                "מוצר": p.get("name") or "—",
-                "קטגוריה": p.get("category") or "—",
-                "מחיר": _fmt_price(p, approved.get("currency")),
-                "זמינות": AVAILABILITY_LABELS.get(p.get("availability"), "לא ידוע"),
-                "אלרגנים": ", ".join(p["allergens"]) if isinstance(p.get("allergens"), list) else "לא ידוע",
-                "כשרות": p.get("kosher_status") or "לא ידוע",
-            }
-            for p in products
-        ]
-        st.markdown(_rtl_table(rows), unsafe_allow_html=True)  # all values are escaped
+        st.caption(f"{len(products)} מוצרים")
+        head = "".join(f"<th>{h}</th>" for h in CATALOG_COLUMNS)
+        body = "".join(_product_row(p, approved.get("currency")) for p in products)
+        st.markdown(  # every value is escaped in _cell / _pill
+            f'<table class="chat-table" dir="rtl"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>',
+            unsafe_allow_html=True,
+        )
+        st.caption("לא ידוע פירושו שאין במאגר מידע מאומת, ולא שאין. במקרה של ספק פונים לאחראי המשמרת.")
 
     if approved["promotions"]:
         st.markdown("**מבצעים פעילים**")
+        cards = []
         for promo in approved["promotions"]:
             start, end = promo.get("valid_from"), promo.get("valid_to")
             if start or end:
-                dates = f"מ-{start or 'לא ידוע'} עד {end or 'לא ידוע'}"
+                dates = f"בתוקף מ-{start or 'לא ידוע'} עד {end or 'לא ידוע'}"
             else:
                 dates = "אין תאריכי תוקף ידועים"
-            st.markdown(f"- **{promo.get('title', '')}**: {promo.get('details', '')}  \n  תוקף: {dates}")
+            cards.append(
+                f'<div class="chat-card"><strong>{html.escape(promo.get("title", ""))}</strong>'
+                f'<div>{html.escape(promo.get("details", ""))}</div>'
+                f'<div class="chat-card-note">{html.escape(dates)}</div></div>'
+            )
+        st.markdown(f'<div class="chat-cards">{"".join(cards)}</div>', unsafe_allow_html=True)
     if approved["policies"]:
         with st.expander("נהלים"):
             for policy in approved["policies"]:
@@ -135,11 +170,32 @@ def _render_message(message: dict, knowledge: dict) -> None:
         st.markdown(message["content"].replace("\n", "  \n"))  # keep line breaks
         if message["role"] == "assistant":
             caption = STATUS_LABELS.get(message.get("status"), "")
+            if message["content"].startswith(DIRECT_LABEL):
+                caption += " · מצב גיבוי: חיפוש ישיר, בלי AI"
             sources = _source_names(message.get("source_ids") or [], knowledge)
             if sources:
                 caption += " · מקורות: " + ", ".join(sources)
             if caption:
                 st.caption(caption)
+
+
+def _ask(text: str) -> None:
+    st.session_state["chat_pending"] = text
+
+
+def _suggested_questions(approved: dict) -> list[str]:
+    """Up to three example questions built from the current store, so they always match it."""
+    products = approved["products"]
+    priced = next((p for p in products if p.get("price") is not None), None)
+    no_allergens = next((p for p in products if p.get("allergens") is None), None)
+    questions = []
+    if priced:
+        questions.append(f"כמה עולה {priced['name']}?")
+    if approved["promotions"]:
+        questions.append("מה המבצעים היום?")
+    if no_allergens:
+        questions.append(f"יש אגוזים ב{no_allergens['name']}?")  # shows the "not verified" answer
+    return questions
 
 
 def _render_chat(knowledge: dict) -> None:
@@ -148,13 +204,18 @@ def _render_chat(knowledge: dict) -> None:
     history = st.session_state["chat_history"]
 
     if not history:
-        st.caption("שאלו על מוצר, מחיר, מבצע או נוהל. התשובות מבוססות רק על המאגר המאושר.")
+        suggestions = _suggested_questions(filter_approved_knowledge(knowledge))
+        if suggestions:
+            st.caption("שאלות לדוגמה, לחצו כדי לשאול:")
+            with st.container(horizontal=True):
+                for i, text in enumerate(suggestions):
+                    st.button(text, key=f"chat_suggest_{i}", on_click=_ask, args=(text,))
     messages_box = st.container()  # keeps the conversation above the input box
     with messages_box:
         for message in history:
             _render_message(message, knowledge)
 
-    question = st.chat_input("כתבו שאלה...", key="chat_input")
+    question = st.chat_input("כתבו שאלה...", key="chat_input") or st.session_state.pop("chat_pending", None)
     if question:
         user_message = {"role": "user", "content": question}
         with messages_box:
@@ -177,37 +238,68 @@ def _render_chat(knowledge: dict) -> None:
         st.rerun()
 
 
-RTL_CSS = """<style>
-.stApp, .stMarkdown, .stTextInput input, .stChatInput textarea { direction: rtl; text-align: right; }
-.stMarkdown ul, .stMarkdown ol { padding-right: 1.5em; padding-left: 0; }
+# Colors follow the app theme in .streamlit/config.toml (Ilai):
+# primary #1F5F58, soft background #EEF4F1, text #20302D. Classes are chat-* only.
+CHAT_CSS = """<style>
 [data-testid="stChatMessage"] { direction: rtl; text-align: right; }
-.chat-rtl-table { width: 100%; border-collapse: collapse; margin-bottom: 1em; }
-.chat-rtl-table th, .chat-rtl-table td { text-align: right; padding: 6px 10px;
-  border-bottom: 1px solid rgba(128, 128, 128, 0.3); }
-.chat-rtl-table th { font-weight: 600; }
+.stMarkdown ul, .stMarkdown ol { padding-right: 1.5em; padding-left: 0; }
+.chat-table { width: 100%; border-collapse: separate; border-spacing: 0; margin: .25rem 0 .5rem;
+  border: 1px solid #D5E3DD; border-radius: 12px; overflow: hidden; color: #20302D; }
+.chat-table th { background: #EEF4F1; color: #1F5F58; font-weight: 700; text-align: right;
+  padding: 10px 12px; border-bottom: 1px solid #D5E3DD; }
+.chat-table td { text-align: right; padding: 9px 12px; border-bottom: 1px solid #EEF4F1; }
+.chat-table tr:last-child td { border-bottom: none; }
+.chat-pill { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: .85em; white-space: nowrap; }
+.chat-pill-ok { background: #DCEFE6; color: #1F5F58; }
+.chat-pill-no { background: #F6E3DC; color: #8F3B26; }
+.chat-pill-unknown { background: #F1F1EF; color: #6B7572; }
+.chat-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.chat-card { background: #EEF4F1; border-right: 4px solid #1F5F58; border-radius: 10px; padding: .75rem 1rem; color: #20302D; }
+.chat-card-note { color: #5B6B67; font-size: .85em; margin-top: .25rem; }
+/* Phones: each product row becomes a card with "label: value" lines. */
+@media (max-width: 640px) {
+  .chat-table { border: none; border-radius: 0; }
+  .chat-table thead { display: none; }
+  .chat-table, .chat-table tbody, .chat-table tr, .chat-table td { display: block; width: 100%; }
+  .chat-table tr { border: 1px solid #D5E3DD; border-radius: 12px; margin-bottom: .6rem;
+    padding: .5rem .85rem; background: #FFFFFF; }
+  .chat-table td { display: flex; justify-content: space-between; align-items: center; gap: .75rem;
+    padding: 3px 0; border: none; }
+  .chat-table td::before { content: attr(data-label); color: #5B6B67; font-size: .85em; flex-shrink: 0; }
+  .chat-table td:first-child { font-size: 1.05em; padding-bottom: 6px; margin-bottom: 4px;
+    border-bottom: 1px solid #EEF4F1; }
+  .chat-table td:first-child::before { content: none; }
+  .chat-table td { text-align: left; }
+  .chat-table td:first-child { text-align: right; }
+  .chat-table td[data-label="קטגוריה"] { display: none; }  /* the category filter above covers it */
+  .chat-cards { grid-template-columns: 1fr; }
+}
 </style>"""
+# Only for the standalone dev run; inside app.py the app shell sets RTL for every page.
+STANDALONE_RTL_CSS = "<style>.stApp { direction: rtl; } .stApp p, .stApp label, .stApp input { text-align: right; }</style>"
 
 
 def render_chatbot() -> None:
-    # Hebrew right-to-left layout. Streamlit CSS is page-wide; the whole app is Hebrew RTL.
-    st.markdown(RTL_CSS, unsafe_allow_html=True)
-    st.header("מאגר הידע ועוזר לעובד")
+    st.markdown(CHAT_CSS, unsafe_allow_html=True)
+    st.subheader("עוזר לעובד")
+    st.caption("שאלו על מוצר, מחיר, מבצע או נוהל, או חפשו בקטלוג. התשובות מבוססות רק על המאגר המאושר.")
     knowledge, warning = _load_knowledge()  # re-read on every rerun / question
     if warning:
         st.warning(warning)
     if knowledge is None:
         return
     if knowledge.get("is_demo"):
-        st.info("נתוני דמו בלבד — לא מאפייה אמיתית.")
+        st.warning("🧪 נתוני דמו בלבד – לא מייצגים מאפייה אמיתית.")
 
     approved = filter_approved_knowledge(knowledge)
-    catalog_tab, chat_tab = st.tabs(["קטלוג", "צ'אט"])
-    with catalog_tab:
-        _render_catalog(approved)
+    chat_tab, catalog_tab = st.tabs(["💬 שאלו את העוזר", "📋 קטלוג ומבצעים"])
     with chat_tab:
         _render_chat(knowledge)
+    with catalog_tab:
+        _render_catalog(approved)
 
 
 if __name__ == "__main__":
-    st.set_page_config(page_title="עוזר לעובד", page_icon="🥐")
+    st.set_page_config(page_title="עוזר לעובד", page_icon="🥐", layout="wide")
+    st.markdown(STANDALONE_RTL_CSS, unsafe_allow_html=True)
     render_chatbot()

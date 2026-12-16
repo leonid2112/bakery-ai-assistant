@@ -39,7 +39,9 @@ def _load_dotenv_once() -> None:
     if getattr(_load_dotenv_once, "_done", False):
         return
     _load_dotenv_once._done = True  # type: ignore[attr-defined]
-    if not _ENV_FILE.is_file():
+    # Under pytest the key must come from the real environment, set on purpose,
+    # so a local .env never makes the test suite spend paid API calls.
+    if "PYTEST_CURRENT_TEST" in os.environ or not _ENV_FILE.is_file():
         return
     for line in _ENV_FILE.read_text(encoding="utf-8").splitlines():
         line = line.strip()

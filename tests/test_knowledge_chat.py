@@ -158,13 +158,91 @@ def test_no_api_key_raises_clear_error(monkeypatch):
         llm.complete_json("system", "user")
 
 
-def test_no_api_key_gives_error_status_not_a_fake_answer(monkeypatch):
+@pytest.fixture
+def no_api_key(monkeypatch):
     monkeypatch.setattr(llm, "_load_dotenv_once", lambda: None)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    result = answer_question("כמה עולה קרואסון שוקולד?", [], KNOWLEDGE)
+
+
+def test_no_api_key_unknown_question_gives_error_not_a_fake_answer(no_api_key):
+    result = answer_question("כמה עולה פיצה?", [], KNOWLEDGE)
     assert result["status"] == "error"
     assert result["source_ids"] == []
-    assert "15" not in result["answer"]
+    assert "OPENAI_API_KEY" in result["answer"]
+
+
+def test_no_api_key_uses_labeled_direct_search(no_api_key):
+    result = answer_question("כמה עולה קרואסון שוקולד?", [], KNOWLEDGE)
+    assert result["answer"].startswith(knowledge_chat.DIRECT_LABEL)  # never shown as live AI
+    assert result["status"] == "answered"
+    assert "15" in result["answer"]
+    assert result["source_ids"] == ["prod-001", "promo-001"]
+
+
+def test_direct_search_unknown_allergens_is_insufficient(no_api_key):
+    result = answer_question("יש אגוזים בקרואסון שוקולד?", [], KNOWLEDGE)
+    assert result["status"] == "insufficient_info"
+    assert "מנהל" in result["answer"]
+    assert "ללא" not in result["answer"]
+
+
+def test_direct_search_known_allergens_keeps_safety_note(no_api_key):
+    result = answer_question("יש גלוטן בלחם מחמצת?", [], KNOWLEDGE)
+    assert result["status"] == "answered"
+    assert "גלוטן" in result["answer"]
+    assert knowledge_chat.NOTE_ALLERGENS in result["answer"]
+
+
+def test_direct_search_lists_only_active_promotions(no_api_key):
+    result = answer_question("מה המבצעים?", [], KNOWLEDGE)
+    assert result["source_ids"] == ["promo-001"]  # expired and inactive ones are hidden
+    assert "10" not in result["answer"] and "12 ש" not in result["answer"]
+
+
+def test_direct_search_finds_policy(no_api_key):
+    result = answer_question("מה עושים כשלקוח מגיש תלונה?", [], KNOWLEDGE)
+    assert result["source_ids"] == ["policy-001"]
+
+
+def test_direct_search_unknown_kosher_is_insufficient(no_api_key):
+    result = answer_question("הקרואסון שוקולד כשר?", [], KNOWLEDGE)
+    assert result["status"] == "insufficient_info"
+
+
+def test_direct_search_works_on_real_seed(no_api_key):
+    """Whatever Or's seed holds: a product named in the question is found, with its real price."""
+    from core.store import read_knowledge
+    knowledge = read_knowledge()
+    product = next(p for p in knowledge["products"] if p.get("price") is not None)
+    result = answer_question(f"כמה עולה {product['name']}?", [], knowledge)
+    assert result["answer"].startswith(knowledge_chat.DIRECT_LABEL)
+    assert product["id"] in result["source_ids"]
+    assert str(product["price"]) in result["answer"]
+    valid = {i["id"] for key in ("products", "promotions", "policies") for i in knowledge[key]}
+    assert set(result["source_ids"]) <= valid
+
+
+def test_shared_promotion_is_listed_once(no_api_key):
+    knowledge = copy.deepcopy(KNOWLEDGE)
+    knowledge["products"].append(dict(knowledge["products"][0], id="prod-003", name="קרואסון שוקולד גדול"))
+    knowledge["promotions"][0]["product_ids"] = ["prod-001", "prod-003"]
+    result = answer_question("כמה עולה קרואסון שוקולד?", [], knowledge)
+    assert result["answer"].count("מבצע פעיל") == 1
+    assert result["source_ids"].count("promo-001") == 1
+
+
+def test_situation_question_prefers_policy_over_promotions(no_api_key):
+    knowledge = copy.deepcopy(KNOWLEDGE)
+    knowledge["policies"].append({"id": "policy-002", "title": "טיפול בפער במחיר או במבצע",
+                                  "text": "בודקים מול המאגר ומערבים את אחראי המשמרת.", "source": "demo-policy"})
+    result = answer_question("לקוח אומר שהמחיר בקופה שונה מהמבצע", [], knowledge)
+    assert result["source_ids"] == ["policy-002"]
+
+
+def test_date_in_another_format_is_not_read_as_a_price():
+    assert knowledge_chat._numbers("בתוקף עד 31.12.2026") == {"31", "12", "2026"}
+    assert knowledge_chat._numbers("עד 31/12/2026") == knowledge_chat._numbers('"valid_to": "2026-12-31"')
+    assert knowledge_chat._numbers("2 ב-25.5 ש״ח") == {"2", "25.5"}
 
 
 def test_parse_json_handles_fences_and_rejects_non_objects():
