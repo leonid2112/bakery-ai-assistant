@@ -52,6 +52,7 @@ NOTE_ALLERGENS = "המידע על אלרגנים מבוסס על המאגר בל
 MSG_KOSHER_UNKNOWN = "אין במאגר מידע מאומת על הכשרות של המוצר הזה. יש לבדוק עם המנהל."
 MSG_AVAILABILITY_UNKNOWN = "אין במאגר עדכון זמינות למוצר הזה. כדאי לבדוק במדף או עם אחראי המשמרת."
 NOTE_PROMO_NO_DATES = "שימו לב: למבצע הזה אין תאריכי תוקף ידועים במאגר."
+NOTE_PROMOS_NO_DATES = "שימו לב: למבצעים האלה אין תאריכי תוקף ידועים במאגר."
 MSG_ERROR = "ה-AI לא זמין כרגע, ולכן אין תשובה אוטומטית. אפשר לחפש בקטלוג או לשאול את אחראי המשמרת."
 
 SYSTEM_PROMPT = """את/ה עוזר/ת מידע לעובדי מאפייה. עונים בעברית, בקצרה (עד 3 משפטים).
@@ -406,7 +407,9 @@ def validate_answer(raw: dict, question: str, approved: dict) -> dict:
     if _numbers(answer) - allowed:
         return _result(MSG_UNVERIFIED, [], "insufficient_info")
 
-    if any(s in promotions and not promotions[s].get("valid_to") for s in source_ids) and NOTE_PROMO_NO_DATES not in answer:
-        answer = f"{answer}\n{NOTE_PROMO_NO_DATES}"
+    undated = [s for s in source_ids if s in promotions and not promotions[s].get("valid_to")]
+    note = NOTE_PROMOS_NO_DATES if len(undated) > 1 else NOTE_PROMO_NO_DATES
+    if undated and note not in answer:
+        answer = f"{answer}\n{note}"
 
     return _result(answer, source_ids, "answered")

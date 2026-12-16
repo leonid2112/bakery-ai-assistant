@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>עוזר המאפייה</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cream: #FDF8F2; --teal: #004845; --black: #0C100F; --caramel: #C3885D; --caramel-dark: #A86E42;
+    --brown-btn: #9A6440; --caramel-light: #D9A87D; --sand: #F1E4D3; --body: #5A4030; --text: #1A120A;
+    --warn: #8A3A1A; --line: rgba(0, 72, 69, 0.15);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #E9E1D6; }
+  body { display: flex; align-items: center; justify-content: center; font-family: 'Rubik', sans-serif; }
+  button { font-family: inherit; cursor: pointer; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  input { font-family: inherit; }
+  .m { font-family: 'Space Mono', 'Rubik', monospace; font-size: 11px; letter-spacing: 0.1em; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+  .phone { width: 390px; height: 844px; max-height: 100vh; display: flex; flex-direction: column; color: var(--text);
+    background: var(--cream); font-size: 15px; line-height: 1.5; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.18); }
+  @media (max-width: 430px) { .phone { width: 100vw; height: 100vh; height: 100dvh; box-shadow: none; } }
+  header { background: var(--teal); color: var(--cream); padding: 12px 18px; display: flex; align-items: center;
+    justify-content: space-between; flex-shrink: 0; min-height: 70px; }
+  main { flex: 1; overflow-y: auto; padding: 18px; }
+  nav { flex-shrink: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--teal); padding: 8px 4px 14px; }
+  nav button { background: transparent; border: none; min-height: 48px; font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .card { background: #FFFFFF; border: 1.5px solid var(--line); border-radius: 16px; padding: 12px 14px; }
+  .h1 { font-weight: 900; font-size: 30px; color: var(--teal); line-height: 1.05; }
+  .sub { color: var(--body); font-size: 14px; }
+  .label { color: var(--brown-btn); margin-bottom: 8px; }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+  .btn { border: none; border-radius: 25px; min-height: 46px; font-weight: 700; font-size: 15px; padding: 0 16px; }
+  .btn-teal { background: var(--teal); color: var(--cream); }
+  .btn-brown { background: var(--brown-btn); color: #FFFFFF; }
+  .btn-outline { background: transparent; color: var(--teal); border: 1.5px solid var(--teal); }
+  .field { width: 100%; height: 44px; border: 1.5px solid rgba(0, 72, 69, 0.3); border-radius: 12px; padding: 0 12px; font-size: 15px; background: #FFFFFF; color: var(--text); }
+  textarea.field { height: auto; min-height: 64px; padding: 8px 12px; resize: vertical; font-family: inherit; line-height: 1.4; }
+  .chip { flex-shrink: 0; background: #FFFFFF; border: 1.5px solid rgba(0, 72, 69, 0.25); color: var(--teal); border-radius: 20px; padding: 6px 12px; font-size: 13px; min-height: 34px; white-space: nowrap; }
+  .chip.on { background: var(--teal); color: var(--cream); border-color: var(--teal); }
+  .bubble { max-width: 86%; padding: 10px 14px; border-radius: 16px; white-space: pre-line; }
+  .pill3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 12px; text-align: center; line-height: 1.35; }
+  .pill3 div { border-radius: 10px; padding: 5px; }
+  .bar { flex: 1; height: 10px; background: var(--sand); border-radius: 999px; overflow: hidden; }
+  .bar div { height: 100%; border-radius: 999px; transition: width .6s ease; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-inline-end: 5px; vertical-align: middle; }
+  .typing span { display: inline-block; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: var(--brown-btn); animation: blink 1.2s infinite; }
+  .typing span:nth-child(2) { animation-delay: .2s; } .typing span:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+import { html, render, Component } from 'https://cdn.jsdelivr.net/npm/htm@3/preact/standalone.module.js';
+
+// =====================================================================
+// Phone-style app for the bakery assistant.
+// Every answer comes from the team's real backend through web/server.py:
+//   chat -> core/knowledge_chat.py, promotions -> core/ingestion.py + core/store.py,
+//   practice -> core/simulation.py. Nothing here invents answers, prices or scores.
+// =====================================================================
+
+async function api(path, body) {
+  let res;
+  try {
+    res = await fetch(path, body === undefined ? {} : {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch (e) {
+    throw new Error('אין חיבור לשרת. הפעילו אותו מתיקיית הפרויקט: python -m web.server');
+  }
+  const data = await res.json().catch(() => ({ error: 'התקבלה תשובה לא תקינה מהשרת.' }));
+  if (!res.ok) throw new Error(data.error || 'אירעה שגיאה.');
+  return data;
+}
+
+const DIRECT_LABEL = '🔎 חיפוש ישיר במאגר (לא AI):';
+const AVAIL = { available: 'זמין', unavailable: 'אזל', unknown: 'לא ידוע' };
+const STATUS = { answered: 'נענה מהמאגר', insufficient_info: 'אין מספיק מידע מאומת', error: 'שגיאה' };
+const fmtDate = (d) => d.split('-').reverse().join('.');
+const dates = (p) => p.valid_from || p.valid_to
+  ? 'תוקף: ' + (p.valid_from ? fmtDate(p.valid_from) : '?') + ' עד ' + (p.valid_to ? fmtDate(p.valid_to) : '?')
+  : 'אין תאריכי תוקף ידועים';
+const today = () => new Date().toISOString().slice(0, 10);
+const activePromos = (K) => K.promotions.filter((p) => p.active && (!p.valid_from || p.valid_from <= today()) && (!p.valid_to || p.valid_to >= today()));
+const priceText = (p) => (p.price == null ? 'מחיר לא עודכן' : p.price + ' ש״ח' + (p.price_unit ? ' / ' + p.price_unit : ''));
+const synthetic = (p) => (p.source || '').includes('סינתטי');
+
+const SCEN = {
+  recommendation: { label: 'המלצה על מוצר', tag: 'SALES', desc: 'לקוח מתלבט ורוצה עזרה בבחירה.' },
+  complaint: { label: 'טיפול בתלונה', tag: 'SERVICE', desc: 'לקוח לא מרוצה מגיע לדלפק.' },
+  promotion: { label: 'שאלה על מבצע', tag: 'PROMO', desc: 'לקוח רוצה להבין מה כולל המבצע.' },
+};
+const ORDER = ['recommendation', 'complaint', 'promotion'];
+const METRICS = [['product_knowledge', 'ידע במוצרים'], ['customer_service', 'שירות לקוחות'], ['sales', 'מכירה'], ['problem_solving', 'פתרון בעיות']];
+// Openers only, no facts: the employee still has to check prices and terms in the store.
+const SIM_CHIPS = ['שלום! איך אפשר לעזור?', 'מצטער לשמוע, מה בדיוק קרה?', 'רגע, אבדוק את זה במאגר', 'אבדוק מול אחראי המשמרת ואחזור אליך', 'יש עוד משהו שאפשר לעזור בו?'];
+const ASK_CHIPS = ['אילו מבצעים יש היום?', 'כמה עולה קרואסון שקדים?', 'יש אגוזים בקרואסון שוקולד?', 'יש מבצע על בורקס?', 'מה עושים כשלקוח כועס?', 'הקראנץ׳ פרווה?'];
+const PROMO_EXAMPLES = ['קרואסון שקדים שני ב-50% הנחה עד סוף החודש', 'פיצה אישית ופחית קולה ב-20 ש״ח'];
+const GREETING = { role: 'bot', text: 'היי! שאלו על מוצר, מחיר, מבצע או נוהל. התשובות מבוססות רק על המאגר המאושר.', meta: '' };
+const TITLES = { home: 'דף הבית', ask: 'עוזר לעובד', learn: 'מאגר הידע', sim: 'סימולציית הכשרה', manager: 'ניהול ידע' };
+
+class App extends Component {
+  state = { screen: 'home', K: null, loadError: '', ai: null, model: '', busy: false,
+    chat: [GREETING], draftMsg: '', notice: '', search: '', cat: '',
+    promoText: '', review: null, saved: '', mgrError: '',
+    sim: null, simState: null, evalRes: null, lastWeak: [], lastNext: null };
+
+  componentDidMount() { this.load(); }
+  async load() {
+    try {
+      const [st, kn] = await Promise.all([api('/api/status'), api('/api/knowledge')]);
+      this.setState({ ai: st.ai, model: st.model, K: kn.knowledge, loadError: '' });
+    } catch (e) { this.setState({ loadError: e.message }); }
+  }
+  componentDidUpdate(_, prev) {
+    const s = this.state;
+    if (!this.box) return;
+    if (prev.screen !== s.screen || (s.evalRes && !prev.evalRes)) this.box.scrollTop = 0;
+    else if (!s.evalRes && (prev.chat !== s.chat || prev.simState !== s.simState || prev.busy !== s.busy)) this.box.scrollTop = this.box.scrollHeight;
+  }
+  go = (screen) => { if (!this.state.busy) this.setState({ screen, notice: '', draftMsg: '' }); };
+  goSim = () => { if (!this.state.busy) this.setState({ screen: 'sim', sim: null, simState: null, evalRes: null, notice: '', draftMsg: '' }); };
+
+  // ---------------- chat ----------------
+  ask = async (question) => {
+    const s = this.state;
+    const history = s.chat.filter((m) => m !== GREETING && !m.failed)
+      .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }));
+    this.setState({ busy: true, draftMsg: '', chat: [...s.chat, { role: 'user', text: question }] });
+    try {
+      const r = await api('/api/chat', { question, history });
+      const direct = r.answer.startsWith(DIRECT_LABEL);
+      const text = direct ? r.answer.slice(DIRECT_LABEL.length).trim() : r.answer;
+      const parts = [STATUS[r.status] || r.status];
+      if (direct) parts.push('חיפוש ישיר, בלי AI');
+      if (r.sources.length) parts.push('מקורות: ' + r.sources.map((x) => x.name).join(', '));
+      this.setState({ chat: [...this.state.chat, { role: 'bot', text, meta: parts.join(' · '), missing: r.status !== 'answered' }] });
+    } catch (e) {
+      this.setState({ chat: [...this.state.chat, { role: 'bot', text: e.message, meta: 'שגיאה', missing: true, failed: true }] });
+    } finally { this.setState({ busy: false }); }
+  };
+
+  // ---------------- practice ----------------
+  startScen = async (id, weaknesses) => {
+    this.setState({ screen: 'sim', sim: id, simState: null, evalRes: null, notice: '', draftMsg: '', busy: true });
+    try {
+      const r = await api('/api/sim/start', { scenario_id: id, weaknesses: weaknesses || [] });
+      this.setState({ simId: r.sim_id, simState: r.state });
+    } catch (e) { this.setState({ notice: e.message }); }
+    finally { this.setState({ busy: false }); }
+  };
+  reply = async (text) => {
+    const s = this.state;
+    const pending = { ...s.simState, messages: [...s.simState.messages, { role: 'employee', content: text }] };
+    this.setState({ busy: true, draftMsg: '', notice: '', simState: pending });
+    try {
+      const r = await api('/api/sim/advance', { sim_id: s.simId, message: text });
+      this.setState({ simState: r.state, busy: false });
+      if (r.state.finished) this.finish();
+    } catch (e) { this.setState({ simState: s.simState, notice: e.message, busy: false }); }
+  };
+  finish = async () => {
+    this.setState({ busy: true, notice: '' });
+    try {
+      const r = await api('/api/sim/evaluate', { sim_id: this.state.simId });
+      const ev = r.evaluation;
+      this.setState({ evalRes: ev, lastWeak: ev.weaknesses, lastNext: ev.recommended_scenario });
+    } catch (e) { this.setState({ notice: e.message }); }
+    finally { this.setState({ busy: false }); }
+  };
+
+  send = (text) => {
+    const s = this.state;
+    const t = (text ?? s.draftMsg).trim();
+    if (s.busy) return;
+    if (!t) { this.setState({ notice: 'כתבו הודעה לפני השליחה.' }); return; }
+    if (s.screen === 'ask') this.ask(t);
+    else if (s.screen === 'sim' && s.simState && !s.evalRes) this.reply(t);
+  };
+
+  // ---------------- manager ----------------
+  extract = async () => {
+    this.setState({ busy: true, review: null, saved: '', mgrError: '' });
+    try { this.setState({ review: await api('/api/promotion/draft', { text: this.state.promoText }) }); }
+    catch (e) { this.setState({ mgrError: e.message }); }
+    finally { this.setState({ busy: false }); }
+  };
+  approve = async () => {
+    const d = this.state.review.draft;
+    this.setState({ busy: true, mgrError: '' });
+    try {
+      const r = await api('/api/promotion/approve', { draft: d });
+      this.setState({ K: r.knowledge, review: null, promoText: '',
+        saved: 'נשמר במאגר: ' + d.promotions.map((p) => p.title).join(', ') + '. אפשר לשאול עליו בצ׳אט.' });
+    } catch (e) { this.setState({ mgrError: e.message }); }
+    finally { this.setState({ busy: false }); }
+  };
+  reset = async () => {
+    this.setState({ busy: true, mgrError: '' });
+    try { const r = await api('/api/reset', {}); this.setState({ K: r.knowledge, review: null, saved: 'המאגר אופס לנתוני הדמו המקוריים.' }); }
+    catch (e) { this.setState({ mgrError: e.message }); }
+    finally { this.setState({ busy: false }); }
+  };
+  editPromo = (i, key) => (e) => {
+    const r = this.state.review;
+    const promotions = r.draft.promotions.map((p, j) => (j === i ? { ...p, [key]: e.target.value } : p));
+    this.setState({ review: { ...r, draft: { ...r.draft, promotions } } });
+  };
+
+  // ---------------- screens ----------------
+  aiBadge() {
+    const s = this.state;
+    if (s.ai === null) return '';
+    return s.ai
+      ? html`<span><span class="dot" style="background: #7FD1A8"></span>AI חי · ${s.model}</span>`
+      : html`<span><span class="dot" style="background: var(--caramel)"></span>בלי AI: הצ׳אט בחיפוש ישיר</span>`;
+  }
+
+  home(K) {
+    const s = this.state; const promos = activePromos(K); const last = K.promotions[K.promotions.length - 1];
+    const cards = [
+      ['1', 'ניהול ידע', 'המנהל מזין מבצע, בודק ומאשר', '#5A4030', () => this.go('manager')],
+      ['2', 'עוזר לעובד', 'מחירים, מבצעים, נהלים, בלי לנחש', '#004845', () => this.go('ask')],
+      ['3', 'סימולציית הכשרה', 'לקוח מדומה, משוב ותרגול הבא', '#9A6440', this.goSim],
+      ['4', 'מאגר הידע', `${K.products.length} מוצרים · ${promos.length} מבצעים · ${K.policies.length} נהלים`, '#0C100F', () => this.go('learn')],
+    ];
+    return html`
+      <div style="background: var(--black); color: var(--cream); border-radius: 20px; padding: 24px 20px; margin-bottom: 16px">
+        <div class="m" style="color: var(--caramel-light); margin-bottom: 8px">${K.business_name} · משמרת בוקר</div>
+        <div style="font-weight: 900; font-size: 34px; line-height: 1">כל הידע<br/>של המאפייה.<br/><span style="color: var(--caramel)">בכיס שלך.</span></div>
+        <div style="margin-top: 12px; font-size: 12px; color: var(--caramel-light)">${this.aiBadge()}</div>
+      </div>
+      <div class="stack" style="gap: 10px">
+        ${cards.map(([n, label, desc, bg, go]) => html`
+          <button onClick=${go} style="text-align: right; background: #FFFFFF; border: 1.5px solid var(--line); border-radius: 18px; padding: 14px 16px; display: flex; align-items: center; gap: 14px; color: var(--text)">
+            <span style="width: 42px; height: 42px; border-radius: 50%; background: ${bg}; color: var(--cream); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-weight: 900; font-size: 17px">${n}</span>
+            <span style="display: flex; flex-direction: column"><strong style="font-size: 17px; color: var(--teal)">${label}</strong><span class="sub">${desc}</span></span>
+          </button>`)}
+      </div>
+      ${last && html`
+        <div style="margin-top: 16px; background: var(--sand); border-radius: 18px; padding: 16px">
+          <div class="m label" style="margin-bottom: 6px">עדכון אחרון במבצעים</div>
+          <div style="font-weight: 700">${last.title}</div>
+          <div>${last.details}</div>
+          <div style="font-size: 13px; color: var(--body)">${dates(last)} · מקור: ${last.source}</div>
+        </div>`}
+      ${s.lastNext && html`
+        <div class="card" style="margin-top: 12px; border-radius: 18px; padding: 16px">
+          <div class="m label" style="margin-bottom: 6px">התרגול הבא שמומלץ לך</div>
+          <div style="font-weight: 700; color: var(--teal)">${SCEN[s.lastNext].label}</div>
+        </div>`}
+      <div style="margin-top: 14px; font-size: 12px; color: var(--body)">כל הנתונים הם נתוני דמו ולא מייצגים מאפייה אמיתית.</div>`;
+  }
+
+  learn(K) {
+    const s = this.state; const q = s.search.trim();
+    const cats = [...new Set(K.products.map((p) => p.category || 'ללא קטגוריה'))];
+    const prods = K.products.filter((p) => (!s.cat || (p.category || 'ללא קטגוריה') === s.cat)
+      && (!q || p.name.includes(q) || (p.category || '').includes(q)));
+    const availBg = (a) => (a === 'available' ? '#DCEBE5' : a === 'unavailable' ? '#F3D9CE' : '#F1E4D3');
+    return html`
+      <div class="h1" style="margin-bottom: 2px">מאגר הידע</div>
+      <div class="sub" style="margin-bottom: 12px">רק מידע שהמנהל אישר. ״לא ידוע״ = אין מידע מאומת, לא ״אין״.</div>
+      <label for="q" class="vh">חיפוש מוצר</label>
+      <input id="q" class="field" style="border-radius: 22px; margin-bottom: 10px" placeholder="חיפוש מוצר, למשל: קרואסון"
+        value=${s.search} onInput=${(e) => this.setState({ search: e.target.value })} />
+      <div class="row" style="margin-bottom: 14px">
+        ${['', ...cats].map((c) => html`<button class=${'chip' + (s.cat === c ? ' on' : '')} onClick=${() => this.setState({ cat: c })}>${c || 'הכל'}</button>`)}
+      </div>
+      <div class="m label">מוצרים · ${prods.length}</div>
+      <div class="stack" style="margin-bottom: 18px">
+        ${prods.map((p) => html`
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px">
+              <strong style="font-size: 16px">${p.name}</strong>
+              <strong style="color: ${p.price == null ? 'var(--warn)' : 'var(--teal)'}; white-space: nowrap">${priceText(p)}</strong>
+            </div>
+            <div style="font-size: 12px; color: var(--body); margin-bottom: 8px">${p.category || ''}${p.description ? ' · ' + p.description : ''}</div>
+            <div class="pill3">
+              <div style="background: ${availBg(p.availability)}">זמינות<br/><strong>${AVAIL[p.availability] || 'לא ידוע'}</strong></div>
+              <div style="background: var(--sand)">אלרגנים<br/><strong>${p.allergens ? (p.allergens.join(', ') || 'אין רשומים') : 'לא ידוע'}</strong></div>
+              <div style="background: var(--sand)">כשרות<br/><strong>${p.kosher_status || 'לא ידוע'}</strong></div>
+            </div>
+            ${p.allergens && synthetic(p) && html`<div style="font-size: 11px; color: var(--warn); margin-top: 6px">האלרגנים כאן הם נתוני בדיקה, לא מידע מאומת. באלרגיה פונים לאחראי המשמרת.</div>`}
+          </div>`)}
+        ${!prods.length && html`<div class="sub">לא נמצאו מוצרים מתאימים לחיפוש.</div>`}
+      </div>
+      <div class="m label">מבצעים פעילים</div>
+      <div class="stack" style="margin-bottom: 18px">
+        ${activePromos(K).map((p) => html`
+          <div style="background: var(--teal); color: var(--cream); border-radius: 16px; padding: 14px">
+            <strong style="font-size: 16px">${p.title}</strong><div>${p.details}</div>
+            <div style="font-size: 12px; color: var(--caramel-light)">${dates(p)}</div>
+          </div>`)}
+      </div>
+      <div class="m label">נהלים</div>
+      <div class="stack">
+        ${K.policies.map((p) => html`<div class="card"><strong style="font-size: 16px">${p.title}</strong><div class="sub">${p.text}</div></div>`)}
+      </div>`;
+  }
+
+  typing(label) {
+    return html`<div class="bubble" style="align-self: flex-start; background: var(--sand)">
+      <span class="typing"><span></span><span></span><span></span></span>
+      <span class="sub" style="margin-inline-start: 6px">${label}</span></div>`;
+  }
+
+  askScreen() {
+    const s = this.state;
+    return html`<div class="stack" style="gap: 10px">
+      ${s.chat.map((m) => {
+        const me = m.role === 'user';
+        return html`<div class="bubble" style="align-self: ${me ? 'flex-end' : 'flex-start'}; background: ${me ? 'var(--teal)' : 'var(--sand)'}; color: ${me ? 'var(--cream)' : 'var(--text)'}">
+          <div>${m.text}</div>
+          ${m.meta && html`<div style="margin-top: 6px; font-size: 12px; color: ${m.missing ? 'var(--warn)' : 'var(--brown-btn)'}">${m.meta}</div>`}
+        </div>`;
+      })}
+      ${s.busy && this.typing('מחפש במאגר...')}
+    </div>`;
+  }
+
+  manager(K) {
+    const s = this.state; const r = s.review;
+    return html`
+      <div class="h1" style="margin-bottom: 2px">ניהול ידע</div>
+      <div class="sub" style="margin-bottom: 14px">מצב מנהל להדגמה בלבד, אין כאן מנגנון הרשאות.</div>
+      <div class="card" style="border-radius: 18px; padding: 16px; margin-bottom: 14px">
+        <label for="promo" style="font-weight: 700; color: var(--teal); display: block; margin-bottom: 6px">עדכון מבצע בטקסט חופשי</label>
+        <textarea id="promo" class="field" style="background: var(--cream); margin-bottom: 8px" placeholder="למשל: ${PROMO_EXAMPLES[0]}"
+          value=${s.promoText} onInput=${(e) => this.setState({ promoText: e.target.value })}></textarea>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px">
+          ${PROMO_EXAMPLES.map((t) => html`
+            <button onClick=${() => this.setState({ promoText: t })} style="background: var(--sand); border: none; color: var(--body); border-radius: 14px; padding: 4px 10px; font-size: 12px; min-height: 30px">${t}</button>`)}
+        </div>
+        <button class="btn btn-teal" style="width: 100%" disabled=${!s.promoText.trim() || s.busy} onClick=${this.extract}>
+          ${s.busy && !r ? 'מחלץ טיוטה...' : 'חלץ טיוטה'}</button>
+      </div>
+      ${r && html`
+        <div style="background: var(--sand); border-radius: 18px; padding: 16px; margin-bottom: 14px">
+          <div class="m label">טיוטה לבדיקה – עדיין לא נשמרה במאגר</div>
+          ${r.draft.promotions.map((p, i) => html`
+            <div style="margin-bottom: 10px">
+              <label for=${'dt' + i} class="sub" style="font-size: 13px">כותרת</label>
+              <input id=${'dt' + i} class="field" style="height: 40px; margin-bottom: 8px" value=${p.title || ''} onInput=${this.editPromo(i, 'title')} />
+              <label for=${'dd' + i} class="sub" style="font-size: 13px">פרטים ותנאים</label>
+              <textarea id=${'dd' + i} class="field" style="margin-bottom: 8px" value=${p.details || ''} onInput=${this.editPromo(i, 'details')}></textarea>
+              <div style="font-size: 14px"><strong>מוצרים:</strong> ${p.product_names && p.product_names.length ? p.product_names.join(', ') : 'לא זוהו מוצרים מהמאגר'}</div>
+              <div style="font-size: 14px"><strong>תוקף:</strong> ${dates(p)}</div>
+            </div>`)}
+          ${r.changes.map((c) => html`<div style="font-size: 13px; color: var(--teal)">${c}</div>`)}
+          ${[...r.draft.warnings, ...r.errors].map((w) => html`<div style="font-size: 13px; color: var(--warn); margin-top: 4px">⚠ ${w}</div>`)}
+          <div style="display: flex; gap: 8px; margin-top: 12px">
+            <button class="btn btn-brown" style="flex: 1" disabled=${s.busy || !r.draft.promotions.length} onClick=${this.approve}>
+              ${s.busy ? 'שומר...' : 'אישור ושמירה במאגר'}</button>
+            <button class="btn btn-outline" disabled=${s.busy} onClick=${() => this.setState({ review: null })}>ביטול</button>
+          </div>
+        </div>`}
+      ${s.mgrError && html`<div style="color: var(--warn); font-size: 14px; margin-bottom: 12px">⚠ ${s.mgrError}</div>`}
+      ${s.saved && html`<div style="background: var(--teal); color: var(--cream); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 14px">${s.saved}</div>`}
+      <div style="font-size: 12px; color: var(--body); background: #FFFFFF; border: 1px dashed rgba(0, 72, 69, 0.3); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px">
+        מודל השפה מחלץ את הטיוטה מהטקסט. שום דבר לא נשמר במאגר לפני שהמנהל בודק ומאשר.</div>
+      <button class="btn" disabled=${s.busy} style="background: transparent; color: var(--brown-btn); border: 1.5px solid var(--brown-btn); min-height: 40px; font-size: 13px"
+        onClick=${this.reset}>איפוס לנתוני הדמו המקוריים</button>`;
+  }
+
+  simPick() {
+    const s = this.state;
+    return html`
+      <div class="h1" style="margin-bottom: 6px">סימולציית<br/><span style="color: var(--caramel-dark)">הכשרה.</span></div>
+      <div class="sub" style="margin-bottom: 16px">בחרו מצב לתרגול. עד 5 תשובות, ואז משוב.</div>
+      <div class="stack" style="gap: 10px">
+        ${ORDER.map((id) => html`
+          <button onClick=${() => this.startScen(id, s.lastNext === id ? s.lastWeak : [])} style="text-align: right; background: #FFFFFF; border: 1.5px solid ${s.lastNext === id ? 'var(--brown-btn)' : 'var(--line)'}; border-radius: 18px; padding: 16px; color: var(--text); display: flex; flex-direction: column; gap: 2px">
+            <span style="display: flex; justify-content: space-between; align-items: center; width: 100%"><strong style="font-size: 17px; color: var(--teal)">${SCEN[id].label}</strong><span class="m" style="color: var(--brown-btn)">${s.lastNext === id ? 'מומלץ' : SCEN[id].tag}</span></span>
+            <span class="sub">${SCEN[id].desc}</span>
+          </button>`)}
+      </div>
+      <div style="margin-top: 16px; font-size: 12px; color: var(--body); background: var(--sand); border-radius: 12px; padding: 10px 12px">הלקוח והמשוב נוצרים על ידי מודל השפה, לפי המאגר. זה תרגול בלבד.</div>`;
+  }
+
+  simChat() {
+    const s = this.state; const st = s.simState;
+    return html`
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px">
+        <strong style="color: var(--teal); font-size: 17px">${SCEN[s.sim].label}</strong>
+        <span class="m" style="color: var(--brown-btn)">תשובה ${st ? st.turn_count : 0} מתוך 5</span>
+      </div>
+      <div class="stack" style="gap: 10px">
+        ${(st ? st.messages : []).map((m) => {
+          const me = m.role === 'employee';
+          return html`<div class="bubble" style="align-self: ${me ? 'flex-end' : 'flex-start'}; background: ${me ? 'var(--teal)' : 'var(--sand)'}; color: ${me ? 'var(--cream)' : 'var(--text)'}">
+            <div class="m" style="color: ${me ? 'var(--caramel-light)' : 'var(--brown-btn)'}; margin-bottom: 2px">${me ? 'העובד' : 'לקוח'}</div>${m.content}
+          </div>`;
+        })}
+        ${s.busy && this.typing(!st ? 'הלקוח נכנס למאפייה...' : st.finished ? 'מכין משוב...' : 'הלקוח חושב...')}
+      </div>
+      ${st && st.finished && !s.busy && !s.evalRes && html`<div class="sub" style="margin-top: 10px">השיחה הסתיימה.</div>`}
+      ${s.notice && html`<div style="margin-top: 10px; font-size: 13px; color: var(--warn)">${s.notice}</div>`}`;
+  }
+
+  simEval() {
+    const s = this.state; const ev = s.evalRes;
+    const color = (v) => (v >= 80 ? 'var(--teal)' : v >= 70 ? 'var(--caramel-light)' : 'var(--brown-btn)');
+    return html`
+      <div class="m label" style="margin-bottom: 0">המשוב שלך</div>
+      <div class="h1" style="margin: 4px 0 14px">${SCEN[s.sim].label}</div>
+      <div class="card stack" style="border-radius: 18px; padding: 18px; gap: 14px">
+        ${METRICS.map(([k, label]) => html`
+          <div style="display: flex; align-items: center; gap: 10px">
+            <div style="width: 96px; flex-shrink: 0; font-weight: 500; font-size: 14px">${label}</div>
+            <div class="bar"><div style="width: ${ev.scores[k]}%; background: ${color(ev.scores[k])}"></div></div>
+            <div class="m" style="width: 26px; font-weight: 700; font-size: 13px; letter-spacing: 0; text-align: left">${ev.scores[k]}</div>
+          </div>`)}
+      </div>
+      <div class="stack" style="margin-top: 14px; background: var(--sand); border-radius: 18px; padding: 16px">
+        ${ev.strengths.length > 0 && html`<div><strong style="color: var(--teal)">חוזקות:</strong>
+          ${ev.strengths.map((t) => html`<div>• ${t}</div>`)}</div>`}
+        <div><strong style="color: var(--teal)">לשיפור:</strong>
+          ${ev.improvements.map((t) => html`<div>• ${t}</div>`)}</div>
+        <div><strong style="color: var(--teal)">התרגול הבא שמומלץ לך:</strong> ${SCEN[ev.recommended_scenario].label}</div>
+      </div>
+      <div style="font-size: 13px; color: var(--body); margin-top: 10px">${ev.summary}</div>
+      <div style="display: flex; gap: 10px; margin-top: 14px">
+        <button class="btn btn-brown" style="flex: 1; min-height: 48px" onClick=${() => this.startScen(ev.recommended_scenario, ev.weaknesses)}>התחל את התרגול הבא ←</button>
+        <button class="btn btn-outline" style="min-height: 48px; font-size: 14px" onClick=${this.goSim}>מצב אחר</button>
+      </div>`;
+  }
+
+  render(_, s) {
+    const K = s.K;
+    const isAsk = s.screen === 'ask';
+    const simChat = s.screen === 'sim' && s.sim && !s.evalRes;
+    const canType = isAsk || (simChat && s.simState && !s.simState.finished);
+    const chips = isAsk ? ASK_CHIPS : simChat ? SIM_CHIPS : [];
+    let body;
+    if (s.loadError) body = html`<div class="card" style="color: var(--warn)">⚠ ${s.loadError}</div>`;
+    else if (!K) body = html`<div class="sub">טוען את המאגר...</div>`;
+    else if (s.screen === 'home') body = this.home(K);
+    else if (s.screen === 'learn') body = this.learn(K);
+    else if (isAsk) body = this.askScreen();
+    else if (s.screen === 'manager') body = this.manager(K);
+    else if (!s.sim) body = this.simPick();
+    else if (!s.evalRes) body = this.simChat();
+    else body = this.simEval();
+    const tabs = [['home', 'בית'], ['manager', 'ניהול'], ['ask', 'שאל'], ['sim', 'תרגל'], ['learn', 'מאגר']];
+
+    return html`<div class="phone" dir="rtl">
+      <header>
+        <div style="display: flex; align-items: center; gap: 10px">
+          <img src="mascot-white.png" alt="" style="width: 46px; height: 46px; object-fit: contain" />
+          <div style="display: flex; flex-direction: column; line-height: 1.1">
+            <span style="font-weight: 900; font-size: 20px">עוזר המאפייה</span>
+            <span class="m" style="color: var(--caramel-light); font-size: 9px">${TITLES[s.screen]}</span>
+          </div>
+        </div>
+        ${isAsk && html`<button disabled=${s.busy} onClick=${() => this.setState({ chat: [GREETING], draftMsg: '' })}
+          style="background: transparent; border: 1.5px solid var(--caramel-light); color: var(--caramel-light); border-radius: 22px; min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>נקה שיחה</button>`}
+      </header>
+
+      <main ref=${(el) => { this.box = el; }}>${body}</main>
+
+      ${K && (isAsk || simChat) && html`
+        <div style="flex-shrink: 0; border-top: 1px solid var(--line); background: var(--cream); padding: 10px 14px">
+          ${canType && html`<div class="row" style="margin-bottom: 8px">
+            ${chips.map((t) => html`<button class="chip" disabled=${s.busy} onClick=${() => this.send(t)}>${t}</button>`)}
+          </div>`}
+          ${canType && html`<div style="display: flex; gap: 8px; align-items: center">
+            <label for="msg" class="vh">הודעה</label>
+            <input id="msg" class="field" style="flex: 1; min-width: 0; height: 46px; border-radius: 23px; padding: 0 16px"
+              placeholder=${isAsk ? 'כתבו שאלה...' : 'כתבו תשובה ללקוח...'} value=${s.draftMsg}
+              onInput=${(e) => this.setState({ draftMsg: e.target.value })}
+              onKeyDown=${(e) => { if (e.key === 'Enter') this.send(); }} />
+            <button onClick=${() => this.send()} disabled=${s.busy} aria-label="שליחה" style="width: 46px; height: 46px; border-radius: 50%; border: none; background: var(--teal); display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FDF8F2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4M10 6l-6 6 6 6"/></svg>
+            </button>
+          </div>`}
+          ${simChat && html`
+            <div style="display: flex; gap: 8px; margin-top: ${canType ? 8 : 0}px">
+              <button class="btn btn-brown" style="flex: 1; min-height: 44px; font-size: 14px" disabled=${s.busy || !s.simState} onClick=${this.finish}>סיום וקבלת משוב</button>
+              <button class="btn btn-outline" style="min-height: 44px; font-size: 13px" disabled=${s.busy} onClick=${this.goSim}>יציאה מהתרגול</button>
+            </div>`}
+        </div>`}
+
+      <nav>
+        ${tabs.map(([id, label]) => {
+          const on = s.screen === id;
+          return html`<button disabled=${s.busy} onClick=${() => (id === 'sim' ? this.goSim() : this.go(id))} style="color: ${on ? 'var(--caramel-light)' : 'var(--cream)'}; font-weight: ${on ? 700 : 400}">
+            <span style="width: 6px; height: 6px; border-radius: 50%; background: ${on ? 'var(--caramel-light)' : 'transparent'}"></span>${label}</button>`;
+        })}
+      </nav>
+    </div>`;
+  }
+}
+
+render(html`<${App} />`, document.getElementById('app'));
+</script>
+</body>
+</html>
