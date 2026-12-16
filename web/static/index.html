@@ -272,7 +272,7 @@ class App extends Component {
       <div class="row" style="margin-bottom: 14px">
         ${['', ...cats].map((c) => html`<button class=${'chip' + (s.cat === c ? ' on' : '')} onClick=${() => this.setState({ cat: c })}>${c || 'הכל'}</button>`)}
       </div>
-      <div class="m label">מוצרים · ${prods.length}</div>
+      <div class="m label">מוצרים · ${(q || s.cat) ? `${prods.length} מתוך ${K.products.length}` : prods.length}${(q || s.cat) && html` · <button style="all: unset; cursor: pointer; text-decoration: underline" onClick=${() => this.setState({ search: '', cat: '' })}>הצג הכל</button>`}</div>
       <div class="stack" style="margin-bottom: 18px">
         ${prods.map((p) => html`
           <div class="card">
