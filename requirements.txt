@@ -1,0 +1,8 @@
+streamlit>=1.50,<2
+openai>=3.71,<4
+python-dotenv>=1.0
+pytest>=8.0
+# Manager screen (Or)
+pandas>=2.0
+pypdf>=4.0
+python-docx>=1.1
