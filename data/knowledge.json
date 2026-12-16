@@ -1,0 +1,145 @@
+{
+  "business_name": "מאפיית דמו",
+  "currency": "ILS",
+  "products": [
+    {
+      "id": "prod-001",
+      "name": "קרואסון שוקולד",
+      "category": "מאפים",
+      "price": 15,
+      "price_unit": "יחידה",
+      "description": "מוצר דמו – קרואסון חמאה במילוי שוקולד",
+      "availability": "unknown",
+      "allergens": null,
+      "kosher_status": null,
+      "source": "demo-menu"
+    },
+    {
+      "id": "prod-002",
+      "name": "קרואסון חמאה",
+      "category": "מאפים",
+      "price": 12,
+      "price_unit": "יחידה",
+      "description": "מוצר דמו",
+      "availability": "available",
+      "allergens": ["גלוטן", "חלב", "ביצים"],
+      "kosher_status": "חלבי (נתוני דמו)",
+      "source": "demo-menu"
+    },
+    {
+      "id": "prod-003",
+      "name": "חלה מתוקה",
+      "category": "לחמים",
+      "price": 18,
+      "price_unit": "יחידה",
+      "description": "מוצר דמו – חלה קלועה",
+      "availability": "available",
+      "allergens": ["גלוטן", "ביצים"],
+      "kosher_status": "פרווה (נתוני דמו)",
+      "source": "demo-menu"
+    },
+    {
+      "id": "prod-004",
+      "name": "לחם מחמצת",
+      "category": "לחמים",
+      "price": 28,
+      "price_unit": "כיכר",
+      "description": "מוצר דמו",
+      "availability": "unknown",
+      "allergens": ["גלוטן"],
+      "kosher_status": null,
+      "source": "demo-menu"
+    },
+    {
+      "id": "prod-005",
+      "name": "עוגת גבינה",
+      "category": "עוגות",
+      "price": 120,
+      "price_unit": "עוגה שלמה",
+      "description": "מוצר דמו",
+      "availability": "unavailable",
+      "allergens": null,
+      "kosher_status": null,
+      "source": "demo-menu"
+    },
+    {
+      "id": "prod-006",
+      "name": "רוגלך שוקולד",
+      "category": "מאפים",
+      "price": 45,
+      "price_unit": "ק\"ג",
+      "description": "מוצר דמו – נמכר במשקל",
+      "availability": "available",
+      "allergens": null,
+      "kosher_status": null,
+      "source": "demo-menu"
+    },
+    {
+      "id": "prod-007",
+      "name": "בורקס תפוחי אדמה",
+      "category": "מאפים מלוחים",
+      "price": null,
+      "price_unit": "יחידה",
+      "description": "מוצר דמו – מחיר לא עודכן",
+      "availability": "unknown",
+      "allergens": null,
+      "kosher_status": null,
+      "source": "demo-menu"
+    },
+    {
+      "id": "prod-008",
+      "name": "עוגיות חמאה",
+      "category": "עוגיות",
+      "price": 35,
+      "price_unit": "קופסה",
+      "description": "מוצר דמו",
+      "availability": "available",
+      "allergens": ["גלוטן", "חלב"],
+      "kosher_status": null,
+      "source": "demo-menu"
+    }
+  ],
+  "promotions": [
+    {
+      "id": "promo-001",
+      "title": "מבצע קרואסונים (נתוני דמו)",
+      "details": "2 קרואסוני שוקולד ב-25 ש״ח",
+      "product_ids": ["prod-001"],
+      "valid_from": null,
+      "valid_to": null,
+      "active": true,
+      "source": "demo-promotion"
+    },
+    {
+      "id": "promo-002",
+      "title": "חלה בשישי (נתוני דמו)",
+      "details": "בימי שישי: 2 חלות מתוקות ב-30 ש״ח",
+      "product_ids": ["prod-003"],
+      "valid_from": "2026-12-01",
+      "valid_to": "2026-12-31",
+      "active": true,
+      "source": "demo-promotion"
+    }
+  ],
+  "policies": [
+    {
+      "id": "policy-001",
+      "title": "טיפול בתלונות",
+      "text": "התנצל, ברר את הבעיה ובדוק מול אחראי המשמרת את הפתרון המאושר.",
+      "source": "demo-policy"
+    },
+    {
+      "id": "policy-002",
+      "title": "שאלות על אלרגנים",
+      "text": "אם אין מידע מאומת על אלרגנים – אל תבטיח שהמוצר בטוח. אמור ללקוח שהמידע לא ידוע והפנה לאחראי המשמרת.",
+      "source": "demo-policy"
+    },
+    {
+      "id": "policy-003",
+      "title": "מוצר שאזל",
+      "text": "הצע מוצר חלופי מאותה קטגוריה ובדוק עם אחראי המשמרת מתי צפויה אפייה נוספת.",
+      "source": "demo-policy"
+    }
+  ],
+  "is_demo": true
+}
