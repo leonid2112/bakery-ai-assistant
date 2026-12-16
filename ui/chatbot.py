@@ -10,6 +10,7 @@ Standalone dev run (before app.py exists):  streamlit run ui/chatbot.py
 
 from __future__ import annotations
 
+import html
 import sys
 from pathlib import Path
 
@@ -64,9 +65,20 @@ def _fmt_price(product: dict, currency: str | None) -> str:
     price = product.get("price")
     if price is None:
         return "לא ידוע"
-    symbol = "₪" if currency in (None, "ILS") else f" {currency}"
+    # "ש״ח" instead of "₪": the symbol jumps sides next to digits in RTL text.
+    symbol = "ש״ח" if currency in (None, "ILS") else currency
     unit = product.get("price_unit")
-    return f"{price}{symbol}" + (f" ל{unit}" if unit else "")
+    return f"{price} {symbol}" + (f" ל{unit}" if unit else "")
+
+
+def _rtl_table(rows: list[dict]) -> str:
+    """Small right-to-left HTML table (st.dataframe is always left-to-right)."""
+    headers = list(rows[0])
+    head = "".join(f"<th>{html.escape(h)}</th>" for h in headers)
+    body = "".join(
+        "<tr>" + "".join(f"<td>{html.escape(str(row[h]))}</td>" for h in headers) + "</tr>" for row in rows
+    )
+    return f'<table class="chat-rtl-table" dir="rtl"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
 
 
 def _render_catalog(approved: dict) -> None:
@@ -90,7 +102,7 @@ def _render_catalog(approved: dict) -> None:
             }
             for p in products
         ]
-        st.dataframe(rows, hide_index=True, width="stretch")
+        st.markdown(_rtl_table(rows), unsafe_allow_html=True)  # all values are escaped
 
     if approved["promotions"]:
         st.markdown("**מבצעים פעילים**")
@@ -120,7 +132,7 @@ def _source_names(source_ids: list[str], knowledge: dict) -> list[str]:
 
 def _render_message(message: dict, knowledge: dict) -> None:
     with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+        st.markdown(message["content"].replace("\n", "  \n"))  # keep line breaks
         if message["role"] == "assistant":
             caption = STATUS_LABELS.get(message.get("status"), "")
             sources = _source_names(message.get("source_ids") or [], knowledge)
@@ -137,14 +149,17 @@ def _render_chat(knowledge: dict) -> None:
 
     if not history:
         st.caption("שאלו על מוצר, מחיר, מבצע או נוהל. התשובות מבוססות רק על המאגר המאושר.")
-    for message in history:
-        _render_message(message, knowledge)
+    messages_box = st.container()  # keeps the conversation above the input box
+    with messages_box:
+        for message in history:
+            _render_message(message, knowledge)
 
     question = st.chat_input("כתבו שאלה...", key="chat_input")
     if question:
         user_message = {"role": "user", "content": question}
-        _render_message(user_message, knowledge)
-        with st.spinner("מחפש במאגר..."):
+        with messages_box:
+            _render_message(user_message, knowledge)
+        with messages_box, st.spinner("מחפש במאגר..."):
             plain_history = [{"role": m["role"], "content": m["content"]} for m in history]
             result = answer_question(question, plain_history, knowledge)
         assistant_message = {
@@ -153,7 +168,8 @@ def _render_chat(knowledge: dict) -> None:
             "source_ids": result["source_ids"],
             "status": result["status"],
         }
-        _render_message(assistant_message, knowledge)
+        with messages_box:
+            _render_message(assistant_message, knowledge)
         history.extend([user_message, assistant_message])
 
     if history and st.button("ניקוי השיחה", key="chat_clear"):
@@ -161,7 +177,20 @@ def _render_chat(knowledge: dict) -> None:
         st.rerun()
 
 
+RTL_CSS = """<style>
+.stApp, .stMarkdown, .stTextInput input, .stChatInput textarea { direction: rtl; text-align: right; }
+.stMarkdown ul, .stMarkdown ol { padding-right: 1.5em; padding-left: 0; }
+[data-testid="stChatMessage"] { direction: rtl; text-align: right; }
+.chat-rtl-table { width: 100%; border-collapse: collapse; margin-bottom: 1em; }
+.chat-rtl-table th, .chat-rtl-table td { text-align: right; padding: 6px 10px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.3); }
+.chat-rtl-table th { font-weight: 600; }
+</style>"""
+
+
 def render_chatbot() -> None:
+    # Hebrew right-to-left layout. Streamlit CSS is page-wide; the whole app is Hebrew RTL.
+    st.markdown(RTL_CSS, unsafe_allow_html=True)
     st.header("מאגר הידע ועוזר לעובד")
     knowledge, warning = _load_knowledge()  # re-read on every rerun / question
     if warning:
@@ -181,5 +210,4 @@ def render_chatbot() -> None:
 
 if __name__ == "__main__":
     st.set_page_config(page_title="עוזר לעובד", page_icon="🥐")
-    st.markdown("<style>.stApp {direction: rtl; text-align: right;}</style>", unsafe_allow_html=True)
     render_chatbot()

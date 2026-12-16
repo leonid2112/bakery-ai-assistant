@@ -151,7 +151,7 @@ def answer_question(question: str, history: list[dict], knowledge: dict) -> dict
     try:
         raw = llm.complete_json(SYSTEM_PROMPT, _build_user_message(question, history, approved))
     except llm.LLMUnavailableError as exc:
-        return _result(f"{MSG_ERROR}\n({exc})", [], "error")
+        return _result(f"{MSG_ERROR}\nפרטים: {exc}", [], "error")
     except Exception:  # never break the UI because of an unexpected provider issue
         return _result(MSG_ERROR, [], "error")
 

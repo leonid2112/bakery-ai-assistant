@@ -57,9 +57,9 @@ def _config() -> tuple[str, str, str | None, float]:
     model = os.environ.get("OPENAI_MODEL", "").strip()
     base_url = os.environ.get("OPENAI_BASE_URL", "").strip() or None
     if not api_key:
-        raise LLMUnavailableError("לא הוגדר מפתח API (OPENAI_API_KEY). ה-AI לא זמין כרגע.")
+        raise LLMUnavailableError("לא הוגדר מפתח API במשתנה OPENAI_API_KEY.")
     if not model:
-        raise LLMUnavailableError("לא הוגדר מודל (OPENAI_MODEL). ה-AI לא זמין כרגע.")
+        raise LLMUnavailableError("לא הוגדר מודל במשתנה OPENAI_MODEL.")
     try:
         timeout = float(os.environ.get("LLM_TIMEOUT_SECONDS") or DEFAULT_TIMEOUT_SECONDS)
     except ValueError:
