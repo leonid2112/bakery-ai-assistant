@@ -51,6 +51,43 @@
   .typing span { display: inline-block; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: var(--brown-btn); animation: blink 1.2s infinite; }
   .typing span:nth-child(2) { animation-delay: .2s; } .typing span:nth-child(3) { animation-delay: .4s; }
   @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  /* practice: the virtual customer */
+  .stage { flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 8px 16px 6px;
+    background: linear-gradient(180deg, var(--sand), var(--cream)); border-bottom: 1px solid var(--line); }
+  .av { width: 112px; height: 128px; flex-shrink: 0; overflow: visible; }
+  .av .fig { animation: bob 3.4s ease-in-out infinite; }
+  .av .eyes { transform-box: fill-box; transform-origin: center; animation: wink 4.6s infinite; }
+  .av .mouth-open { display: none; transform-box: fill-box; transform-origin: center; }
+  .av.talking .mouth-open { display: inline; animation: talk .22s ease-in-out infinite alternate; }
+  .av.talking .mouth-closed { display: none; }
+  .av.talking .fig { animation: bob 1.1s ease-in-out infinite; }
+  .av .think, .av .waves { display: none; }
+  .av.thinking .think { display: inline; }
+  .av.thinking .think circle { animation: blink 1.2s infinite; }
+  .av.thinking .think circle:nth-child(2) { animation-delay: .2s; } .av.thinking .think circle:nth-child(3) { animation-delay: .4s; }
+  .av.thinking .eyes { transform: translate(2px, -2px); animation: none; }
+  .av.listening .waves { display: inline; }
+  .av.listening .waves path { animation: pulse 1s ease-in-out infinite; }
+  .av.listening .waves path:nth-child(2) { animation-delay: .25s; }
+  .av.listening .head { transform: rotate(-4deg); transform-origin: 60px 90px; transition: transform .3s; }
+  .head { transition: transform .3s; }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+  @keyframes wink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+  @keyframes talk { from { transform: scaleY(.25); } to { transform: scaleY(1.1); } }
+  @keyframes pulse { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+  .mic { width: 46px; height: 46px; border-radius: 50%; border: 1.5px solid var(--teal); background: #FFFFFF; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; color: var(--teal); }
+  .mic.rec { background: #B3261E; border-color: #B3261E; color: #FFFFFF; animation: recpulse 1.2s ease-in-out infinite; }
+  @keyframes recpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(179, 38, 30, .45); } 50% { box-shadow: 0 0 0 8px rgba(179, 38, 30, 0); } }
+  .say { position: relative; background: #FFFFFF; border: 1.5px solid var(--line); border-radius: 16px; padding: 8px 12px;
+    font-size: 14.5px; line-height: 1.4; color: var(--text); max-height: 112px; overflow-y: auto; box-shadow: 0 2px 10px rgba(0,0,0,.06);
+    animation: pop .25s ease-out; margin-inline-start: 6px; }
+  .say.on { border-color: var(--caramel); }
+  .say-tail { position: absolute; top: 26px; right: -6px; width: 12px; height: 12px; background: #FFFFFF;
+    border-top: 1.5px solid var(--line); border-right: 1.5px solid var(--line); transform: rotate(45deg); }
+  .say.on + .say-tail, .on .say-tail { border-color: var(--caramel); }
+  @keyframes pop { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
+  .policy { margin-top: 8px; background: #FFFFFF; border-inline-start: 3px solid var(--teal); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
 </style>
 </head>
 <body>
@@ -79,6 +116,10 @@ async function api(path, body) {
 }
 
 const DIRECT_LABEL = '🔎 חיפוש ישיר במאגר (לא AI):';
+const POLICY_PREFIX = 'נוהל רלוונטי –'; // same text as core/knowledge_chat.py POLICY_PREFIX
+const blobToBase64 = (blob) => new Promise((resolve, reject) => {
+  const r = new FileReader(); r.onload = () => resolve(String(r.result).split(',')[1] || ''); r.onerror = reject; r.readAsDataURL(blob);
+});
 const AVAIL = { available: 'זמין', unavailable: 'אזל', unknown: 'לא ידוע' };
 const STATUS = { answered: 'נענה מהמאגר', insufficient_info: 'אין מספיק מידע מאומת', error: 'שגיאה' };
 const fmtDate = (d) => d.split('-').reverse().join('.');
@@ -88,7 +129,6 @@ const dates = (p) => p.valid_from || p.valid_to
 const today = () => new Date().toISOString().slice(0, 10);
 const activePromos = (K) => K.promotions.filter((p) => p.active && (!p.valid_from || p.valid_from <= today()) && (!p.valid_to || p.valid_to >= today()));
 const priceText = (p) => (p.price == null ? 'מחיר לא עודכן' : p.price + ' ש״ח' + (p.price_unit ? ' / ' + p.price_unit : ''));
-const synthetic = (p) => (p.source || '').includes('סינתטי');
 
 const SCEN = {
   recommendation: { label: 'המלצה על מוצר', tag: 'SALES', desc: 'לקוח מתלבט ורוצה עזרה בבחירה.' },
@@ -97,8 +137,6 @@ const SCEN = {
 };
 const ORDER = ['recommendation', 'complaint', 'promotion'];
 const METRICS = [['product_knowledge', 'ידע במוצרים'], ['customer_service', 'שירות לקוחות'], ['sales', 'מכירה'], ['problem_solving', 'פתרון בעיות']];
-// Openers only, no facts: the employee still has to check prices and terms in the store.
-const SIM_CHIPS = ['שלום! איך אפשר לעזור?', 'מצטער לשמוע, מה בדיוק קרה?', 'רגע, אבדוק את זה במאגר', 'אבדוק מול אחראי המשמרת ואחזור אליך', 'יש עוד משהו שאפשר לעזור בו?'];
 const ASK_CHIPS = ['אילו מבצעים יש היום?', 'כמה עולה קרואסון שקדים?', 'יש אגוזים בקרואסון שוקולד?', 'יש מבצע על בורקס?', 'מה עושים כשלקוח כועס?', 'הקראנץ׳ פרווה?'];
 const PROMO_EXAMPLES = ['קרואסון שקדים שני ב-50% הנחה עד סוף החודש', 'פיצה אישית ופחית קולה ב-20 ש״ח'];
 const GREETING = { role: 'bot', text: 'היי! שאלו על מוצר, מחיר, מבצע או נוהל. התשובות מבוססות רק על המאגר המאושר.', meta: '' };
@@ -108,13 +146,14 @@ class App extends Component {
   state = { screen: 'home', K: null, loadError: '', ai: null, model: '', busy: false,
     chat: [GREETING], draftMsg: '', notice: '', search: '', cat: '',
     promoText: '', review: null, saved: '', mgrError: '',
-    sim: null, simState: null, evalRes: null, lastWeak: [], lastNext: null };
+    sim: null, simState: null, evalRes: null, evalPolicies: [], lastWeak: [], lastNext: null,
+    voice: false, soundOn: true, avatar: 'idle', recording: false };
 
   componentDidMount() { this.load(); }
   async load() {
     try {
       const [st, kn] = await Promise.all([api('/api/status'), api('/api/knowledge')]);
-      this.setState({ ai: st.ai, model: st.model, K: kn.knowledge, loadError: '' });
+      this.setState({ ai: st.ai, model: st.model, voice: !!st.voice, K: kn.knowledge, loadError: '' });
     } catch (e) { this.setState({ loadError: e.message }); }
   }
   componentDidUpdate(_, prev) {
@@ -123,8 +162,8 @@ class App extends Component {
     if (prev.screen !== s.screen || (s.evalRes && !prev.evalRes)) this.box.scrollTop = 0;
     else if (!s.evalRes && (prev.chat !== s.chat || prev.simState !== s.simState || prev.busy !== s.busy)) this.box.scrollTop = this.box.scrollHeight;
   }
-  go = (screen) => { if (!this.state.busy) this.setState({ screen, notice: '', draftMsg: '' }); };
-  goSim = () => { if (!this.state.busy) this.setState({ screen: 'sim', sim: null, simState: null, evalRes: null, notice: '', draftMsg: '' }); };
+  go = (screen) => { if (!this.state.busy) { this.quiet(); this.setState({ screen, notice: '', draftMsg: '' }); } };
+  goSim = () => { if (!this.state.busy) { this.quiet(); this.setState({ screen: 'sim', sim: null, simState: null, evalRes: null, notice: '', draftMsg: '' }); } };
 
   // ---------------- chat ----------------
   ask = async (question) => {
@@ -146,32 +185,94 @@ class App extends Component {
   };
 
   // ---------------- practice ----------------
+  // The customer's voice comes from core/audio.py (Ilai). Without voice the face still
+  // moves for a time that fits the line, and the text is always on screen.
+  voiceFor = async (text) => {
+    if (!this.state.soundOn || !this.state.voice || !text) return null;
+    try { const r = await api('/api/audio/speak', { text }); return `data:${r.mime};base64,${r.audio}`; }
+    catch (e) { this.setState({ notice: e.message }); return null; }
+  };
+  say = (url, text) => new Promise((resolve) => {
+    const token = this.talkToken = {};
+    this.setState({ avatar: 'talking' });
+    const done = () => { if (this.talkToken !== token) return resolve(); this.talkToken = null; clearTimeout(this.talkTimer); this.audioEl = null; this.setState({ avatar: 'idle' }); resolve(); };
+    const silent = () => { this.talkTimer = setTimeout(done, Math.min(6500, 900 + (text || '').length * 55)); };
+    if (!url) return silent();
+    const a = new Audio(url); this.audioEl = a; a.onended = done; a.onerror = done;
+    a.play().catch(silent);
+  });
+  quiet = () => {
+    this.talkToken = null; clearTimeout(this.talkTimer);
+    if (this.audioEl) { this.audioEl.onended = null; this.audioEl.pause(); this.audioEl = null; }
+    if (this.rec && this.rec.state === 'recording') { this.rec.onstop = null; this.rec.stop(); this.rec.stream.getTracks().forEach((t) => t.stop()); }
+    clearTimeout(this.recTimer);
+    if (this.state.avatar !== 'idle' || this.state.recording) this.setState({ avatar: 'idle', recording: false });
+  };
+  // Show the customer's new line together with its voice, then let the face talk.
+  customerSays = async (state) => {
+    const last = state.messages[state.messages.length - 1];
+    const line = last && last.role === 'customer' ? last.content : '';
+    const url = await this.voiceFor(line);
+    this.setState({ simState: state, busy: !!state.finished });
+    if (line) await this.say(url, line);
+    if (state.finished && this.state.simState === state) this.finish();
+  };
   startScen = async (id, weaknesses) => {
-    this.setState({ screen: 'sim', sim: id, simState: null, evalRes: null, notice: '', draftMsg: '', busy: true });
+    this.quiet();
+    this.setState({ screen: 'sim', sim: id, simState: null, evalRes: null, evalPolicies: [], notice: '', draftMsg: '', busy: true, avatar: 'thinking' });
     try {
       const r = await api('/api/sim/start', { scenario_id: id, weaknesses: weaknesses || [] });
-      this.setState({ simId: r.sim_id, simState: r.state });
-    } catch (e) { this.setState({ notice: e.message }); }
-    finally { this.setState({ busy: false }); }
+      this.setState({ simId: r.sim_id });
+      await this.customerSays(r.state);
+    } catch (e) { this.setState({ notice: e.message, busy: false, avatar: 'idle' }); }
   };
   reply = async (text) => {
     const s = this.state;
+    this.quiet();
     const pending = { ...s.simState, messages: [...s.simState.messages, { role: 'employee', content: text }] };
-    this.setState({ busy: true, draftMsg: '', notice: '', simState: pending });
+    this.setState({ busy: true, draftMsg: '', notice: '', simState: pending, avatar: 'thinking' });
     try {
       const r = await api('/api/sim/advance', { sim_id: s.simId, message: text });
-      this.setState({ simState: r.state, busy: false });
-      if (r.state.finished) this.finish();
-    } catch (e) { this.setState({ simState: s.simState, notice: e.message, busy: false }); }
+      await this.customerSays(r.state);
+    } catch (e) { this.setState({ simState: s.simState, notice: e.message, busy: false, avatar: 'idle' }); }
   };
   finish = async () => {
-    this.setState({ busy: true, notice: '' });
+    this.quiet();
+    this.setState({ busy: true, notice: '', avatar: 'thinking' });
     try {
       const r = await api('/api/sim/evaluate', { sim_id: this.state.simId });
       const ev = r.evaluation;
-      this.setState({ evalRes: ev, lastWeak: ev.weaknesses, lastNext: ev.recommended_scenario });
+      this.setState({ evalRes: ev, evalPolicies: r.policies || [], lastWeak: ev.weaknesses, lastNext: ev.recommended_scenario });
     } catch (e) { this.setState({ notice: e.message }); }
-    finally { this.setState({ busy: false }); }
+    finally { this.setState({ busy: false, avatar: 'idle' }); }
+  };
+  // Talk to the customer: record, transcribe with core/audio.py, send as the employee's reply.
+  toggleMic = async () => {
+    if (this.state.recording) { if (this.rec && this.rec.state === 'recording') this.rec.stop(); return; }
+    if (this.state.busy) return;
+    this.quiet();
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { this.setState({ notice: 'אין גישה למיקרופון. אשרו אותו בדפדפן, או הקלידו.' }); return; }
+    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4']
+      .find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+    const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop()); clearTimeout(this.recTimer);
+      const blob = new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm') });
+      this.setState({ recording: false, busy: true, avatar: 'thinking', notice: '' });
+      try {
+        if (blob.size < 2000) throw new Error('ההקלטה קצרה מדי. לחצו על המיקרופון, דברו, ולחצו שוב כשסיימתם.');
+        const r = await api('/api/audio/transcribe', { audio: await blobToBase64(blob), mime: blob.type });
+        this.setState({ busy: false });
+        this.reply(r.text);
+      } catch (e) { this.setState({ busy: false, avatar: 'idle', notice: e.message }); }
+    };
+    this.rec = rec; rec.start();
+    this.setState({ recording: true, avatar: 'listening', notice: '' });
+    this.recTimer = setTimeout(() => { if (rec.state === 'recording') rec.stop(); }, 30000);
   };
 
   send = (text) => {
@@ -286,7 +387,6 @@ class App extends Component {
               <div style="background: var(--sand)">אלרגנים<br/><strong>${p.allergens ? (p.allergens.join(', ') || 'אין רשומים') : 'לא ידוע'}</strong></div>
               <div style="background: var(--sand)">כשרות<br/><strong>${p.kosher_status || 'לא ידוע'}</strong></div>
             </div>
-            ${p.allergens && synthetic(p) && html`<div style="font-size: 11px; color: var(--warn); margin-top: 6px">האלרגנים כאן הם נתוני בדיקה, לא מידע מאומת. באלרגיה פונים לאחראי המשמרת.</div>`}
           </div>`)}
         ${!prods.length && html`<div class="sub">לא נמצאו מוצרים מתאימים לחיפוש.</div>`}
       </div>
@@ -310,13 +410,25 @@ class App extends Component {
       <span class="sub" style="margin-inline-start: 6px">${label}</span></div>`;
   }
 
+  answer(text) {
+    const lines = text.split('\n');
+    const i = lines.findIndex((l) => l.trim().startsWith(POLICY_PREFIX));
+    if (i < 0) return html`<div>${text}</div>`;
+    const pol = lines[i].trim().slice(POLICY_PREFIX.length).trim();
+    const cut = pol.indexOf(':');
+    const rest = lines.slice(i + 1).join('\n').trim();
+    return html`<div>${lines.slice(0, i).join('\n').trim()}</div>
+      <div class="policy"><div style="font-weight: 700; color: var(--teal); margin-bottom: 2px">📋 נוהל${cut > 0 ? ': ' + pol.slice(0, cut).trim() : ''}</div>${cut > 0 ? pol.slice(cut + 1).trim() : pol}</div>
+      ${rest && html`<div style="margin-top: 6px; font-size: 13px">${rest}</div>`}`;
+  }
+
   askScreen() {
     const s = this.state;
     return html`<div class="stack" style="gap: 10px">
       ${s.chat.map((m) => {
         const me = m.role === 'user';
         return html`<div class="bubble" style="align-self: ${me ? 'flex-end' : 'flex-start'}; background: ${me ? 'var(--teal)' : 'var(--sand)'}; color: ${me ? 'var(--cream)' : 'var(--text)'}">
-          <div>${m.text}</div>
+          ${me ? html`<div>${m.text}</div>` : this.answer(m.text)}
           ${m.meta && html`<div style="margin-top: 6px; font-size: 12px; color: ${m.missing ? 'var(--warn)' : 'var(--brown-btn)'}">${m.meta}</div>`}
         </div>`;
       })}
@@ -386,10 +498,6 @@ class App extends Component {
   simChat() {
     const s = this.state; const st = s.simState;
     return html`
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px">
-        <strong style="color: var(--teal); font-size: 17px">${SCEN[s.sim].label}</strong>
-        <span class="m" style="color: var(--brown-btn)">תשובה ${st ? st.turn_count : 0} מתוך 5</span>
-      </div>
       <div class="stack" style="gap: 10px">
         ${(st ? st.messages : []).map((m) => {
           const me = m.role === 'employee';
@@ -397,10 +505,79 @@ class App extends Component {
             <div class="m" style="color: ${me ? 'var(--caramel-light)' : 'var(--brown-btn)'}; margin-bottom: 2px">${me ? 'העובד' : 'לקוח'}</div>${m.content}
           </div>`;
         })}
-        ${s.busy && this.typing(!st ? 'הלקוח נכנס למאפייה...' : st.finished ? 'מכין משוב...' : 'הלקוח חושב...')}
+        ${s.busy && st && st.finished && this.typing('מכין משוב לפי הנהלים...')}
       </div>
       ${st && st.finished && !s.busy && !s.evalRes && html`<div class="sub" style="margin-top: 10px">השיחה הסתיימה.</div>`}
       ${s.notice && html`<div style="margin-top: 10px; font-size: 13px; color: var(--warn)">${s.notice}</div>`}`;
+  }
+
+  customer() {
+    const s = this.state; const st = s.simState;
+    const upset = s.sim === 'complaint' && (!st || st.turn_count === 0); // calms down once the employee answers
+    const mode = s.recording ? 'listening' : s.avatar;
+    const status = s.recording ? 'מקשיבה. לחצו שוב על המיקרופון בסיום'
+      : mode === 'talking' ? 'מדברת'
+      : mode === 'thinking' ? (!st ? 'נכנסת למאפייה...' : st.finished ? 'מסכמת את השיחה...' : 'חושבת על מה שאמרת...')
+      : st && st.finished ? 'השיחה הסתיימה' : 'מחכה לתשובה שלך';
+    const ink = '#1A120A', skin = '#F2C7A2', hair = '#4A2C1A';
+    const lastMsg = st && st.messages[st.messages.length - 1];
+    const line = lastMsg && lastMsg.role === 'customer' ? lastMsg.content : '';
+    return html`<div class="stage">
+      <svg class=${'av ' + mode} viewBox="0 0 120 140" role="img" aria-label="לקוחה וירטואלית">
+        <ellipse cx="60" cy="137" rx="38" ry="3.5" fill="rgba(0,72,69,.12)" />
+        <g class="fig">
+          <path d="M16 140 C16 110 32 97 60 97 C88 97 104 110 104 140 Z" fill="#C3885D" />
+          <path d="M47 98 L60 111 L73 98" fill="none" stroke="#FDF8F2" stroke-width="3" stroke-linejoin="round" />
+          <rect x="52" y="84" width="16" height="17" rx="6" fill=${skin} />
+          <g class="head">
+            <path d="M27 60 C24 27 44 13 61 13 C82 13 97 28 94 61 C93 75 89 85 85 90 L36 90 C30 84 28 73 27 60 Z" fill=${hair} />
+            <ellipse cx="33" cy="61" rx="4.5" ry="6.5" fill=${skin} />
+            <ellipse cx="87" cy="61" rx="4.5" ry="6.5" fill=${skin} />
+            <ellipse cx="60" cy="57" rx="27" ry="30" fill=${skin} />
+            <path d="M33 52 C33 31 49 22 63 24 C78 26 88 37 87 52 C80 41 70 35 58 37 C48 39 40 45 33 52 Z" fill=${hair} />
+            <circle cx="45" cy="69" r="5" fill="#E58F74" opacity=".4" />
+            <circle cx="75" cy="69" r="5" fill="#E58F74" opacity=".4" />
+            ${upset
+              ? html`<path d="M41 45 L54 49 M66 49 L79 45" stroke=${ink} stroke-width="2.6" stroke-linecap="round" fill="none" />`
+              : html`<path d="M42 47 Q48 43 54 46 M66 46 Q72 43 78 47" stroke=${ink} stroke-width="2.4" stroke-linecap="round" fill="none" />`}
+            <g class="eyes">
+              <circle cx="48" cy="57" r="3.3" fill=${ink} /><circle cx="72" cy="57" r="3.3" fill=${ink} />
+              <circle cx="49.2" cy="55.8" r="1" fill="#FFFFFF" /><circle cx="73.2" cy="55.8" r="1" fill="#FFFFFF" />
+            </g>
+            <path d="M60 59 Q56.5 67 61 67.5" stroke="#B9805E" stroke-width="2" stroke-linecap="round" fill="none" />
+            <path class="mouth-closed" d=${upset ? 'M51 79 Q60 73.5 69 79' : 'M51 75 Q60 82 69 75'} stroke="#8A3A1A" stroke-width="2.6" stroke-linecap="round" fill="none" />
+            <ellipse class="mouth-open" cx="60" cy="77" rx="6.5" ry="4.8" fill="#7A2E1A" />
+          </g>
+          <g transform="translate(78 104)">
+            <path d="M3 4 L25 4 L27 33 L1 33 Z" fill="#EAD5B2" stroke="#9A6440" stroke-width="1.5" stroke-linejoin="round" />
+            <path d="M8 4 Q14 -6 20 4" fill="none" stroke="#9A6440" stroke-width="2" />
+            <path d="M8 20 Q14 13 20 20 Q14 24 8 20 Z" fill="#C3885D" />
+          </g>
+        </g>
+        <g class="think" fill="#9A6440"><circle cx="95" cy="20" r="3" /><circle cx="104" cy="12" r="3.6" /><circle cx="114" cy="4" r="4.2" /></g>
+        <g class="waves" stroke="#004845" stroke-width="2.4" stroke-linecap="round" fill="none"><path d="M19 52 Q13 61 19 70" /><path d="M11 47 Q2 61 11 75" /></g>
+      </svg>
+      <div style="flex: 1; min-width: 0">
+        <div style="position: relative" class=${mode === 'talking' ? 'on' : ''}>
+          <div class=${'say' + (mode === 'talking' ? ' on' : '')} key=${mode === 'thinking' ? 'thinking' : line}>
+            ${mode === 'thinking' ? html`<span class="typing"><span></span><span></span><span></span></span>`
+              : mode === 'listening' ? html`<span class="sub">🎙 מקשיבה...</span>`
+              : line ? line : html`<span class="sub">...</span>`}
+          </div>
+          <div class="say-tail"></div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; font-weight: 700; color: var(--teal)">
+          <span class="dot" style="background: ${mode === 'listening' ? '#B3261E' : mode === 'talking' ? 'var(--caramel)' : 'var(--teal)'}"></span>
+          <span style="flex: 1; min-width: 0">לקוחה · ${status}</span>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 4px">
+          <span class="m" style="color: var(--brown-btn)">תשובה ${st ? st.turn_count : 0} מתוך 5</span>
+          ${s.voice && html`<button onClick=${() => { if (this.state.soundOn) this.quiet(); this.setState({ soundOn: !this.state.soundOn }); }}
+            aria-label=${s.soundOn ? 'השתקת הלקוחה' : 'הפעלת הקול של הלקוחה'}
+            style="border: 1.5px solid var(--line); background: #FFFFFF; border-radius: 16px; min-height: 30px; padding: 0 10px; font-size: 12px; color: var(--teal)">${s.soundOn ? '🔊 קול' : '🔇 מושתק'}</button>`}
+        </div>
+      </div>
+    </div>`;
   }
 
   simEval() {
@@ -420,10 +597,16 @@ class App extends Component {
       <div class="stack" style="margin-top: 14px; background: var(--sand); border-radius: 18px; padding: 16px">
         ${ev.strengths.length > 0 && html`<div><strong style="color: var(--teal)">חוזקות:</strong>
           ${ev.strengths.map((t) => html`<div>• ${t}</div>`)}</div>`}
-        <div><strong style="color: var(--teal)">לשיפור:</strong>
+        <div><strong style="color: var(--teal)">הצעות לשיפור לפי הנהלים:</strong>
           ${ev.improvements.map((t) => html`<div>• ${t}</div>`)}</div>
         <div><strong style="color: var(--teal)">התרגול הבא שמומלץ לך:</strong> ${SCEN[ev.recommended_scenario].label}</div>
       </div>
+      ${s.evalPolicies.length > 0 && html`
+        <div class="m label" style="margin-top: 16px">הנהלים של התרגול הזה</div>
+        <div class="stack">
+          ${s.evalPolicies.map((p) => html`<details class="card"><summary style="font-weight: 700; color: var(--teal); cursor: pointer">📋 ${p.title}</summary>
+            <div class="sub" style="margin-top: 6px">${p.text}</div></details>`)}
+        </div>`}
       <div style="font-size: 13px; color: var(--body); margin-top: 10px">${ev.summary}</div>
       <div style="display: flex; gap: 10px; margin-top: 14px">
         <button class="btn btn-brown" style="flex: 1; min-height: 48px" onClick=${() => this.startScen(ev.recommended_scenario, ev.weaknesses)}>התחל את התרגול הבא ←</button>
@@ -436,7 +619,8 @@ class App extends Component {
     const isAsk = s.screen === 'ask';
     const simChat = s.screen === 'sim' && s.sim && !s.evalRes;
     const canType = isAsk || (simChat && s.simState && !s.simState.finished);
-    const chips = isAsk ? ASK_CHIPS : simChat ? SIM_CHIPS : [];
+    const chips = isAsk ? ASK_CHIPS : [];
+    const canTalk = simChat && s.voice && !!(navigator.mediaDevices && window.MediaRecorder);
     let body;
     if (s.loadError) body = html`<div class="card" style="color: var(--warn)">⚠ ${s.loadError}</div>`;
     else if (!K) body = html`<div class="sub">טוען את המאגר...</div>`;
@@ -463,20 +647,28 @@ class App extends Component {
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>נקה שיחה</button>`}
       </header>
 
+      ${K && simChat && this.customer()}
       <main ref=${(el) => { this.box = el; }}>${body}</main>
 
       ${K && (isAsk || simChat) && html`
         <div style="flex-shrink: 0; border-top: 1px solid var(--line); background: var(--cream); padding: 10px 14px">
-          ${canType && html`<div class="row" style="margin-bottom: 8px">
+          ${canType && chips.length > 0 && html`<div class="row" style="margin-bottom: 8px">
             ${chips.map((t) => html`<button class="chip" disabled=${s.busy} onClick=${() => this.send(t)}>${t}</button>`)}
           </div>`}
           ${canType && html`<div style="display: flex; gap: 8px; align-items: center">
             <label for="msg" class="vh">הודעה</label>
             <input id="msg" class="field" style="flex: 1; min-width: 0; height: 46px; border-radius: 23px; padding: 0 16px"
-              placeholder=${isAsk ? 'כתבו שאלה...' : 'כתבו תשובה ללקוח...'} value=${s.draftMsg}
+              placeholder=${isAsk ? 'כתבו שאלה...' : s.recording ? 'מקליט...' : canTalk ? 'דברו בעזרת המיקרופון או הקלידו...' : 'כתבו תשובה ללקוחה...'} value=${s.draftMsg}
+              disabled=${s.recording}
               onInput=${(e) => this.setState({ draftMsg: e.target.value })}
               onKeyDown=${(e) => { if (e.key === 'Enter') this.send(); }} />
-            <button onClick=${() => this.send()} disabled=${s.busy} aria-label="שליחה" style="width: 46px; height: 46px; border-radius: 50%; border: none; background: var(--teal); display: flex; align-items: center; justify-content: center; flex-shrink: 0">
+            ${canTalk && html`<button class=${'mic' + (s.recording ? ' rec' : '')} onClick=${this.toggleMic} disabled=${s.busy && !s.recording}
+              aria-label=${s.recording ? 'סיום ההקלטה ושליחה' : 'דיבור עם הלקוחה'}>
+              ${s.recording
+                ? html`<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg>`
+                : html`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>`}
+            </button>`}
+            <button onClick=${() => this.send()} disabled=${s.busy || s.recording} aria-label="שליחה" style="width: 46px; height: 46px; border-radius: 50%; border: none; background: var(--teal); display: flex; align-items: center; justify-content: center; flex-shrink: 0">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FDF8F2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4M10 6l-6 6 6 6"/></svg>
             </button>
           </div>`}

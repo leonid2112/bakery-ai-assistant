@@ -5,6 +5,7 @@ Serves the page and a small JSON API that calls the team's real backend:
     knowledge   -> core.store.read_knowledge / save / reset (Or)
     promotions  -> core.ingestion extract / validate / merge (Or)
     simulation  -> core.simulation start / advance / evaluate (Anita)
+    voice       -> core.audio transcribe / speak (Ilai)
 
 Nothing here answers on its own: every reply comes from those modules, so the
 page shows live AI when a key is set, and a clear error (or the chat's labeled
@@ -19,6 +20,7 @@ Standard library only, plus python-dotenv (already in requirements.txt).
 from __future__ import annotations
 
 import argparse
+import base64
 import copy
 import json
 import os
@@ -38,9 +40,10 @@ STATIC_FILES = {
     "/mascot-white.png": ("mascot-white.png", "image/png"),
 }
 MAX_BODY_BYTES = 64 * 1024
+MAX_AUDIO_BODY_BYTES = 8 * 1024 * 1024  # a recording, base64-encoded (core.audio caps it at 10 MB raw)
 MAX_SIMULATIONS = 200
 
-from core import ingestion, knowledge_chat, llm, simulation, store
+from core import audio, ingestion, knowledge_chat, llm, simulation, store
 
 # Running simulations: id -> {"state": dict, "snapshot": knowledge at start}.
 # The snapshot keeps feedback consistent even if the manager edits the store meanwhile.
@@ -62,7 +65,7 @@ class ApiError(Exception):
 def api_status(_body: dict) -> dict:
     model = os.environ.get("OPENAI_MODEL", "").strip()
     has_key = bool(os.environ.get("OPENAI_API_KEY", "").strip())
-    return {"ai": bool(model and has_key), "model": model if has_key else ""}
+    return {"ai": bool(model and has_key), "model": model if has_key else "", "voice": audio.is_configured()}
 
 
 def api_knowledge(_body: dict) -> dict:
@@ -134,7 +137,21 @@ def api_sim_advance(body: dict) -> dict:
 
 def api_sim_evaluate(body: dict) -> dict:
     sim = _sim(body)
-    return {"evaluation": simulation.evaluate_simulation(sim["state"], sim["snapshot"])}
+    evaluation = simulation.evaluate_simulation(sim["state"], sim["snapshot"])
+    return {"evaluation": evaluation, "policies": _policies_for(sim["state"]["scenario_id"], sim["snapshot"])}
+
+
+def api_audio_transcribe(body: dict) -> dict:
+    try:
+        data = base64.b64decode(str(body.get("audio") or ""), validate=True)
+    except (ValueError, TypeError):
+        raise ApiError(400, "ההקלטה לא תקינה.") from None
+    return {"text": audio.transcribe_audio(data, str(body.get("mime") or ""))}
+
+
+def api_audio_speak(body: dict) -> dict:
+    data = audio.synthesize_speech(_text(body, "text", 1000))
+    return {"audio": base64.b64encode(data).decode("ascii"), "mime": audio.audio_format(data)}
 
 
 ROUTES = {
@@ -147,6 +164,16 @@ ROUTES = {
     ("POST", "/api/sim/start"): api_sim_start,
     ("POST", "/api/sim/advance"): api_sim_advance,
     ("POST", "/api/sim/evaluate"): api_sim_evaluate,
+    ("POST", "/api/audio/transcribe"): api_audio_transcribe,
+    ("POST", "/api/audio/speak"): api_audio_speak,
+}
+BODY_LIMITS = {"/api/audio/transcribe": MAX_AUDIO_BODY_BYTES}
+
+# Words that tie a store policy to a practice scenario (matched in the policy title).
+SCENARIO_POLICY_WORDS = {
+    "complaint": ("תלונ", "כועס", "פגום"),
+    "recommendation": ("מכירה", "התאמת", "המלצ"),
+    "promotion": ("מבצע",),
 }
 
 
@@ -167,6 +194,14 @@ def _sim(body: dict) -> dict:
     if sim is None:
         raise ApiError(404, "התרגול לא נמצא (אולי השרת הופעל מחדש). התחילו תרגול חדש.")
     return sim
+
+
+def _policies_for(scenario_id: str, knowledge: dict) -> list[dict]:
+    """The store's own policies that the scenario practices, shown with the feedback."""
+    words = SCENARIO_POLICY_WORDS.get(scenario_id, ())
+    return [{"id": p["id"], "title": p.get("title", ""), "text": p.get("text", "")}
+            for p in knowledge.get("policies", [])
+            if isinstance(p, dict) and p.get("id") and any(w in p.get("title", "") for w in words)]
 
 
 def _names(knowledge: dict) -> dict[str, str]:
@@ -191,6 +226,10 @@ def _error_for(exc: Exception) -> tuple[int, str]:
     """Map backend errors to a status and a Hebrew message safe to show on screen."""
     if isinstance(exc, ApiError):
         return exc.status, exc.message
+    if isinstance(exc, audio.AudioUnavailableError):
+        if "no speech" in str(exc):
+            return 422, "לא שמעתי דיבור בהקלטה. נסו שוב, או הקלידו."
+        return 503, "הקול לא זמין כרגע, אפשר להמשיך בכתב."
     if isinstance(exc, llm.LLMUnavailableError):
         return 503, f"מודל ה-AI לא זמין כרגע. {exc}"
     if isinstance(exc, (simulation.SimulationError, ingestion.IngestionError)):
@@ -220,7 +259,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "לא נמצא."})
             return
         length = int(self.headers.get("Content-Length") or 0)
-        if length > MAX_BODY_BYTES:
+        if length > BODY_LIMITS.get(path, MAX_BODY_BYTES):
             self._json(413, {"error": "הבקשה ארוכה מדי."})
             return
         try:

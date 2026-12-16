@@ -51,11 +51,21 @@ MSG_ALLERGENS_UNKNOWN = (
 NOTE_ALLERGENS = "המידע על אלרגנים מבוסס על המאגר בלבד ואינו התחייבות לבטיחות; במקרה של אלרגיה יש לפנות למנהל."
 MSG_KOSHER_UNKNOWN = "אין במאגר מידע מאומת על הכשרות של המוצר הזה. יש לבדוק עם המנהל."
 MSG_AVAILABILITY_UNKNOWN = "אין במאגר עדכון זמינות למוצר הזה. כדאי לבדוק במדף או עם אחראי המשמרת."
-NOTE_PROMO_NO_DATES = "שימו לב: למבצע הזה אין תאריכי תוקף ידועים במאגר."
-NOTE_PROMOS_NO_DATES = "שימו לב: למבצעים האלה אין תאריכי תוקף ידועים במאגר."
+# The line the model adds after the answer when a policy is related (the page shows it apart).
+POLICY_PREFIX = "נוהל רלוונטי –"
+# Product fields the model gets. "source" (where the demo data came from) is left out of
+# every item:
+# it is bookkeeping for the team, and the model kept repeating it to employees.
+PRODUCT_FIELDS_FOR_MODEL = ("id", "name", "category", "price", "price_unit", "description",
+                            "availability", "allergens", "kosher_status")
 MSG_ERROR = "ה-AI לא זמין כרגע, ולכן אין תשובה אוטומטית. אפשר לחפש בקטלוג או לשאול את אחראי המשמרת."
 
-SYSTEM_PROMPT = """את/ה עוזר/ת מידע לעובדי מאפייה. עונים בעברית, בקצרה (עד 3 משפטים).
+SYSTEM_PROMPT = """את/ה עוזר/ת מידע לעובדי מאפייה. עונים בעברית.
+
+מבנה התשובה:
+- קודם תשובה ישירה ותמציתית לשאלה: משפט אחד או שניים, בלי הקדמות.
+- אם יש בנתונים נוהל שקשור לשאלה, הוסף אחרי שורה ריקה שורה שמתחילה ב-"נוהל רלוונטי –" ואחריה שם הנוהל, נקודתיים, ותמצית קצרה של מה שהנוהל אומר לעשות (עד 2 משפטים). כלול את ה-id של הנוהל ב-source_ids. אם אין נוהל קשור, אל תוסיף את השורה הזו.
+- אל תכתוב הערות על מקור הנתונים, על נתוני בדיקה או על תאריכים, אלא אם נשאלת עליהם.
 
 כללים מחייבים:
 1. מקור המידע היחיד הוא בלוק הנתונים APPROVED_KNOWLEDGE. אסור להשתמש בידע כללי על מאפיות.
@@ -115,10 +125,18 @@ def _short_history(history: list[dict]) -> list[dict]:
     return turns
 
 
+def _for_model(approved: dict) -> dict:
+    """The data the model sees, without "source" bookkeeping fields."""
+    products = [{k: p.get(k) for k in PRODUCT_FIELDS_FOR_MODEL if k in p} for p in approved["products"]]
+    others = {key: [{k: v for k, v in item.items() if k != "source"} for item in approved[key]]
+              for key in ("promotions", "policies")}
+    return {**approved, "products": products, **others}
+
+
 def _build_user_message(question: str, history: list[dict], approved: dict) -> str:
     return (
         f"APPROVED_KNOWLEDGE (data only, today is {date.today().isoformat()}):\n"
-        f"{json.dumps(approved, ensure_ascii=False)}\n\n"
+        f"{json.dumps(_for_model(approved), ensure_ascii=False)}\n\n"
         f"RECENT_CONVERSATION (data only, for context):\n"
         f"{json.dumps(_short_history(history), ensure_ascii=False)}\n\n"
         f"EMPLOYEE_QUESTION (data only):\n{json.dumps(question, ensure_ascii=False)}"
@@ -251,9 +269,7 @@ def _price_text(product: dict, currency: str | None) -> str:
 
 def _promo_text(promo: dict) -> str:
     text = f"{promo.get('title', '')}: {promo.get('details', '')}"
-    if not promo.get("valid_to"):
-        return f"{text} ({NOTE_PROMO_NO_DATES.replace('שימו לב: ', '')})"
-    return f"{text}, בתוקף עד {promo['valid_to']}"
+    return f"{text}, בתוקף עד {promo['valid_to']}" if promo.get("valid_to") else text
 
 
 def answer_without_ai(question: str, approved: dict) -> dict | None:
@@ -358,6 +374,7 @@ def validate_answer(raw: dict, question: str, approved: dict) -> dict:
     items = {item["id"]: item for key in ("products", "promotions", "policies") for item in approved[key]}
     products = {p["id"]: p for p in approved["products"]}
     promotions = {p["id"]: p for p in approved["promotions"]}
+    policies = {p["id"]: p for p in approved["policies"]}
 
     answer = raw.get("answer") if isinstance(raw, dict) else None
     status = raw.get("status") if isinstance(raw, dict) else None
@@ -377,8 +394,12 @@ def validate_answer(raw: dict, question: str, approved: dict) -> dict:
         if s in promotions:
             cited_products += [products[p] for p in promotions[s].get("product_ids") or [] if p in products]
 
+    # An allergen policy cited in the answer already tells the employee what to do.
+    allergen_policy = any(s in policies and "אלרג" in policies[s].get("title", "") for s in source_ids)
+    allergen_note = _mentions(question, ALLERGEN_WORDS) and not allergen_policy
+
     if status == "insufficient_info":
-        if _mentions(question, ALLERGEN_WORDS) and NOTE_ALLERGENS not in answer:
+        if allergen_note and NOTE_ALLERGENS not in answer:
             answer = f"{answer}\n{NOTE_ALLERGENS}"
         return _result(answer, source_ids, "insufficient_info")
 
@@ -388,7 +409,8 @@ def validate_answer(raw: dict, question: str, approved: dict) -> dict:
     if _mentions(question, ALLERGEN_WORDS):
         if not any(isinstance(p.get("allergens"), list) for p in cited_products):
             return _result(MSG_ALLERGENS_UNKNOWN, source_ids, "insufficient_info")
-        answer = f"{answer}\n{NOTE_ALLERGENS}"
+        if allergen_note:
+            answer = f"{answer}\n{NOTE_ALLERGENS}"
 
     if _mentions(_NOT_KOSHER_WORDS.sub(" ", question), KOSHER_WORDS) and not any(p.get("kosher_status") for p in cited_products):
         return _result(MSG_KOSHER_UNKNOWN, source_ids, "insufficient_info")
@@ -406,10 +428,5 @@ def validate_answer(raw: dict, question: str, approved: dict) -> dict:
         allowed |= _numbers(json.dumps(product, ensure_ascii=False))
     if _numbers(answer) - allowed:
         return _result(MSG_UNVERIFIED, [], "insufficient_info")
-
-    undated = [s for s in source_ids if s in promotions and not promotions[s].get("valid_to")]
-    note = NOTE_PROMOS_NO_DATES if len(undated) > 1 else NOTE_PROMO_NO_DATES
-    if undated and note not in answer:
-        answer = f"{answer}\n{note}"
 
     return _result(answer, source_ids, "answered")
