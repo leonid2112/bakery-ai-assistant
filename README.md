@@ -28,6 +28,20 @@ streamlit run app.py
 
 הספק הודיע שמודל ההשמעה `gpt-4o-mini-tts` ייסגר ב-6 בינואר 2027.
 
+### שימוש ב-Gemini
+
+מפתח אחד של Gemini API מספיק לטקסט, לתמונות ולקול:
+
+```
+OPENAI_API_KEY=
+OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+OPENAI_MODEL=gemini-3.8-flash
+```
+
+אם רק הקול של גוגל והטקסט אצל ספק אחר, מגדירים את מפתח הקול בנפרד ב-`GEMINI_API_KEY`. אפשר לשנות גם את `GEMINI_TTS_VOICE` (ברירת מחדל `Kore`), `GEMINI_TTS_MODEL` ו-`GEMINI_TRANSCRIBE_MODEL`.
+
+בדיקת קול עם המפתח האמיתי: `python -m core.audio`
+
 ## מצב בדיקה ללא AI
 
 `HIT_DEV_MOCK=1` מפעיל תשובות קבועות מ-`dev/mock_backend.py`, ורק עבור רכיבים שעדיין לא מוזגו. על המסך מופיעה אזהרה שזה לא AI חי.
