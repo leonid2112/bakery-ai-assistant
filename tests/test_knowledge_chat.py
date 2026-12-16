@@ -1,0 +1,185 @@
+"""Tests for core/llm.py and core/knowledge_chat.py (owner: Leonid).
+
+Unit tests replace the LLM with a fake; the fake is a test double only and is
+never used by the app. The real smoke test runs only when OPENAI_API_KEY and
+OPENAI_MODEL are set.
+
+Run:  python -m pytest tests/test_knowledge_chat.py -v
+"""
+
+import copy
+import json
+import os
+import re
+
+import pytest
+
+from core import knowledge_chat, llm
+from core.knowledge_chat import answer_question
+
+KNOWLEDGE = {
+    "business_name": "מאפיית דמו",
+    "currency": "ILS",
+    "products": [
+        {"id": "prod-001", "name": "קרואסון שוקולד", "category": "מאפים", "price": 15,
+         "price_unit": "יחידה", "description": "מוצר דמו", "availability": "unknown",
+         "allergens": None, "kosher_status": None, "source": "demo-menu"},
+        {"id": "prod-002", "name": "לחם מחמצת", "category": "לחמים", "price": 22,
+         "price_unit": "כיכר", "description": "מוצר דמו", "availability": "available",
+         "allergens": ["גלוטן"], "kosher_status": "כשר פרווה (דמו)", "source": "demo-menu"},
+    ],
+    "promotions": [
+        {"id": "promo-001", "title": "מבצע קרואסונים (נתוני דמו)", "details": "2 קרואסוני שוקולד ב-25 ש״ח",
+         "product_ids": ["prod-001"], "valid_from": None, "valid_to": None, "active": True,
+         "source": "demo-promotion"},
+        {"id": "promo-old", "title": "מבצע שפג", "details": "לחם ב-10 ש״ח", "product_ids": ["prod-002"],
+         "valid_from": "2020-01-01", "valid_to": "2020-01-31", "active": True, "source": "demo-promotion"},
+        {"id": "promo-off", "title": "מבצע כבוי", "details": "לחם ב-12 ש״ח", "product_ids": ["prod-002"],
+         "valid_from": None, "valid_to": None, "active": False, "source": "demo-promotion"},
+    ],
+    "policies": [
+        {"id": "policy-001", "title": "טיפול בתלונות",
+         "text": "התנצל, ברר את הבעיה ובדוק מול אחראי המשמרת את הפתרון המאושר.", "source": "demo-policy"},
+    ],
+    "is_demo": True,
+}
+
+
+def sent_knowledge(user_message: str) -> dict:
+    """Extract the APPROVED_KNOWLEDGE JSON that was sent to the model."""
+    match = re.search(r"APPROVED_KNOWLEDGE[^\n]*\n(.*?)\n\nRECENT_CONVERSATION", user_message, re.DOTALL)
+    return json.loads(match.group(1))
+
+
+@pytest.fixture
+def fake_llm(monkeypatch):
+    """Replace complete_json; set fake_llm.reply to a dict or a function(system, user)."""
+    calls = []
+
+    class Fake:
+        reply = None
+
+    def fake_complete_json(system, user, *, image=None, mime_type=None):
+        calls.append({"system": system, "user": user})
+        return Fake.reply(system, user) if callable(Fake.reply) else Fake.reply
+
+    monkeypatch.setattr(llm, "complete_json", fake_complete_json)
+    Fake.calls = calls
+    return Fake
+
+
+def test_approved_promotion_question_returns_answer_and_source(fake_llm):
+    fake_llm.reply = {"answer": "יש מבצע: 2 קרואסוני שוקולד ב-25 ש״ח.", "source_ids": ["promo-001"], "status": "answered"}
+    result = answer_question("יש מבצע על קרואסונים?", [], KNOWLEDGE)
+    assert result["status"] == "answered"
+    assert result["source_ids"] == ["promo-001"]
+    assert "25" in result["answer"]
+    assert knowledge_chat.NOTE_PROMO_NO_DATES in result["answer"]  # no known dates -> explicit note
+
+
+def test_inactive_and_expired_promotions_are_not_sent_to_model(fake_llm):
+    fake_llm.reply = {"answer": "x", "source_ids": [], "status": "insufficient_info"}
+    answer_question("מה המבצעים?", [], KNOWLEDGE)
+    sent_ids = [p["id"] for p in sent_knowledge(fake_llm.calls[0]["user"])["promotions"]]
+    assert sent_ids == ["promo-001"]
+
+
+def test_knowledge_update_is_reflected_in_next_question(fake_llm):
+    def reply_from_data(system, user):
+        promos = sent_knowledge(user)["promotions"]
+        return {"answer": promos[-1]["details"], "source_ids": [promos[-1]["id"]], "status": "answered"}
+
+    fake_llm.reply = reply_from_data
+    first = answer_question("מה המבצע?", [], KNOWLEDGE)
+
+    updated = copy.deepcopy(KNOWLEDGE)
+    updated["promotions"].append(
+        {"id": "promo-new", "title": "מבצע לחם", "details": "לחם מחמצת ב-18 ש״ח", "product_ids": ["prod-002"],
+         "valid_from": None, "valid_to": "2099-12-31", "active": True, "source": "manager-update"})
+    second = answer_question("מה המבצע?", [], updated)
+
+    assert first["source_ids"] == ["promo-001"]
+    assert second["source_ids"] == ["promo-new"]
+    assert "18" in second["answer"]
+
+
+def test_unknown_allergen_returns_insufficient_info_even_if_model_claims_safe(fake_llm):
+    fake_llm.reply = {"answer": "הקרואסון ללא אגוזים.", "source_ids": ["prod-001"], "status": "answered"}
+    result = answer_question("יש אגוזים בקרואסון שוקולד?", [], KNOWLEDGE)
+    assert result["status"] == "insufficient_info"
+    assert "ללא אגוזים" not in result["answer"]
+    assert "מנהל" in result["answer"]
+
+
+def test_verified_allergen_answer_keeps_safety_note(fake_llm):
+    fake_llm.reply = {"answer": "לחם מחמצת מכיל גלוטן.", "source_ids": ["prod-002"], "status": "answered"}
+    result = answer_question("יש גלוטן בלחם מחמצת?", [], KNOWLEDGE)
+    assert result["status"] == "answered"
+    assert knowledge_chat.NOTE_ALLERGENS in result["answer"]
+
+
+def test_nonexistent_source_id_is_not_returned(fake_llm):
+    fake_llm.reply = {"answer": "קרואסון שוקולד עולה 15 ש״ח.", "source_ids": ["prod-001", "prod-999"], "status": "answered"}
+    result = answer_question("כמה עולה קרואסון שוקולד?", [], KNOWLEDGE)
+    assert result["source_ids"] == ["prod-001"]
+
+
+def test_answer_with_only_fake_sources_is_rejected(fake_llm):
+    fake_llm.reply = {"answer": "עוגת גבינה עולה 40 ש״ח.", "source_ids": ["prod-999"], "status": "answered"}
+    result = answer_question("כמה עולה עוגת גבינה?", [], KNOWLEDGE)
+    assert result["status"] == "insufficient_info"
+    assert result["source_ids"] == []
+
+
+def test_invented_price_is_rejected(fake_llm):
+    fake_llm.reply = {"answer": "קרואסון שוקולד עולה 12 ש״ח.", "source_ids": ["prod-001"], "status": "answered"}
+    result = answer_question("כמה עולה קרואסון שוקולד?", [], KNOWLEDGE)
+    assert result["status"] == "insufficient_info"
+    assert "12" not in result["answer"]
+
+
+def test_unknown_kosher_status_is_not_answered(fake_llm):
+    fake_llm.reply = {"answer": "כן, כשר חלבי.", "source_ids": ["prod-001"], "status": "answered"}
+    result = answer_question("הקרואסון כשר?", [], KNOWLEDGE)
+    assert result["status"] == "insufficient_info"
+
+
+def test_training_question_is_not_treated_as_kosher(fake_llm):
+    fake_llm.reply = {"answer": "התנצל וברר את הבעיה.", "source_ids": ["policy-001"], "status": "answered"}
+    result = answer_question("מה עושים בתלונה לפי ההכשרה?", [], KNOWLEDGE)
+    assert result["status"] == "answered"
+
+
+def test_no_api_key_raises_clear_error(monkeypatch):
+    monkeypatch.setattr(llm, "_load_dotenv_once", lambda: None)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_MODEL", "some-model")
+    with pytest.raises(llm.LLMUnavailableError, match="OPENAI_API_KEY"):
+        llm.complete_json("system", "user")
+
+
+def test_no_api_key_gives_error_status_not_a_fake_answer(monkeypatch):
+    monkeypatch.setattr(llm, "_load_dotenv_once", lambda: None)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    result = answer_question("כמה עולה קרואסון שוקולד?", [], KNOWLEDGE)
+    assert result["status"] == "error"
+    assert result["source_ids"] == []
+    assert "15" not in result["answer"]
+
+
+def test_parse_json_handles_fences_and_rejects_non_objects():
+    assert llm._parse_json_object('```json\n{"a": 1}\n```') == {"a": 1}
+    with pytest.raises(llm.LLMUnavailableError):
+        llm._parse_json_object("[1, 2]")
+    with pytest.raises(llm.LLMUnavailableError):
+        llm._parse_json_object("not json")
+
+
+@pytest.mark.skipif(
+    not (os.environ.get("OPENAI_API_KEY") and os.environ.get("OPENAI_MODEL")),
+    reason="real API smoke test: set OPENAI_API_KEY and OPENAI_MODEL to run",
+)
+def test_real_api_smoke():
+    result = answer_question("כמה עולה קרואסון שוקולד?", [], KNOWLEDGE)
+    assert result["status"] in ("answered", "insufficient_info")
+    assert set(result["source_ids"]) <= {"prod-001", "prod-002", "promo-001", "policy-001"}
