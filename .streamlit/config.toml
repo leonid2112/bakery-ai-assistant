@@ -1,0 +1,10 @@
+[theme]
+base = "light"
+primaryColor = "#1F5F58"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EEF4F1"
+textColor = "#20302D"
+font = "Heebo:https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap"
+
+[browser]
+gatherUsageStats = false
