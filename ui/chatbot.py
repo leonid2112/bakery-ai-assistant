@@ -95,7 +95,11 @@ def _render_catalog(approved: dict) -> None:
     if approved["promotions"]:
         st.markdown("**מבצעים פעילים**")
         for promo in approved["promotions"]:
-            dates = f"{promo.get('valid_from') or '?'} – {promo.get('valid_to') or '?'}"
+            start, end = promo.get("valid_from"), promo.get("valid_to")
+            if start or end:
+                dates = f"מ-{start or 'לא ידוע'} עד {end or 'לא ידוע'}"
+            else:
+                dates = "אין תאריכי תוקף ידועים"
             st.markdown(f"- **{promo.get('title', '')}**: {promo.get('details', '')}  \n  תוקף: {dates}")
     if approved["policies"]:
         with st.expander("נהלים"):
