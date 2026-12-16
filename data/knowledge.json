@@ -10,9 +10,11 @@
       "price_unit": "יחידה",
       "description": "לחם מחמצת על בסיס כוסמין וקמח מלא.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-002",
@@ -58,9 +60,12 @@
       "price_unit": "יחידה",
       "description": "בייגל עם מבחר ציפויים.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "שומשום"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-006",
@@ -94,9 +99,13 @@
       "price_unit": "יחידה",
       "description": "בורקס ממולא גבינה.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "חלב",
+        "ביצים"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-009",
@@ -106,9 +115,13 @@
       "price_unit": "חצי קילו",
       "description": "בורקס גבינה לפי משקל.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "חלב",
+        "ביצים"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-010",
@@ -118,9 +131,13 @@
       "price_unit": "קילו",
       "description": "בורקס גבינה לפי משקל.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "חלב",
+        "ביצים"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-011",
@@ -130,9 +147,12 @@
       "price_unit": "יחידה",
       "description": "בורקס עם מלית תפוחי אדמה.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "ביצים"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-012",
@@ -142,9 +162,13 @@
       "price_unit": "יחידה",
       "description": "בורקס עם רוטב עגבניות, גבינה וזיתים.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "חלב",
+        "ביצים"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-013",
@@ -178,9 +202,14 @@
       "price_unit": "יחידה",
       "description": "מאפה שמרים עם שוקולד.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "ביצים",
+        "חלב",
+        "סויה"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-016",
@@ -190,9 +219,14 @@
       "price_unit": "יחידה",
       "description": "קרואסון עם שוקולד.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "חלב",
+        "ביצים",
+        "סויה"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-017",
@@ -214,9 +248,14 @@
       "price_unit": "יחידה",
       "description": "קרואסון עם קרם שקדים.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "חלב",
+        "ביצים",
+        "שקדים"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-019",
@@ -226,9 +265,13 @@
       "price_unit": "יחידה",
       "description": "מאפה שמרים עם גבינה מתוקה.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "חלב",
+        "ביצים"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-020",
@@ -238,9 +281,13 @@
       "price_unit": "עוגה",
       "description": "עוגת וניל ושוקולד.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "ביצים",
+        "חלב"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-021",
@@ -262,9 +309,14 @@
       "price_unit": "עוגה",
       "description": "עוגת שמרים עם חמאה ושוקולד.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "חלב",
+        "ביצים",
+        "סויה"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-023",
@@ -274,9 +326,13 @@
       "price_unit": "עוגה",
       "description": "עוגת שמרים במלית שוקולד.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "ביצים",
+        "סויה"
+      ],
       "kosher_status": "פרווה",
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-024",
@@ -286,9 +342,13 @@
       "price_unit": "עוגת פס",
       "description": "עוגת מוס גבינה עם פירורי עוגיות.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "חלב",
+        "ביצים"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-025",
@@ -382,9 +442,12 @@
       "price_unit": "יחידה",
       "description": "אבוקדו, ירקות וממרח עגבניות מיובשות.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "שומשום"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-033",
@@ -394,9 +457,13 @@
       "price_unit": "יחידה",
       "description": "מנה עם חציל, ביצה, טחינה וירקות.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "ביצים",
+        "שומשום"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-034",
@@ -406,9 +473,11 @@
       "price_unit": "כוס קטנה",
       "description": null,
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "חלב"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-035",
@@ -418,9 +487,11 @@
       "price_unit": "כוס גדולה",
       "description": null,
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "חלב"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     },
     {
       "id": "prod-036",
@@ -490,9 +561,14 @@
       "price_unit": "מגש",
       "description": "כריכוני סלמון, גבינת שמנת וירקות.",
       "availability": "unknown",
-      "allergens": null,
+      "allergens": [
+        "גלוטן",
+        "חלב",
+        "ביצים",
+        "דגים"
+      ],
       "kosher_status": null,
-      "source": "https://anna-bakery.co.il/תפריט/"
+      "source": "https://anna-bakery.co.il/תפריט/ | אלרגנים: נתוני בדיקה סינתטיים בלבד, לא מידע מאומת של היצרן; אין להסיק בטיחות או היעדר אלרגן מהרשימה."
     }
   ],
   "promotions": [
