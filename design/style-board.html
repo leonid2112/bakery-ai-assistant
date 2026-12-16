@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>שלב 3 – כיווני עיצוב</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Rubik", "Heebo", "Segoe UI", Arial, sans-serif; background: #f2f2f2; color: #222; padding: 24px; }
+  h1 { margin: 0 0 4px; font-size: 26px; }
+  .sub { margin: 0 0 24px; color: #666; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+  .card { border-radius: 18px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,.08); background: #fff; display: flex; flex-direction: column; }
+  .head { padding: 14px 18px; font-weight: 700; font-size: 18px; background: #222; color: #fff; }
+  .phone { margin: 18px auto; width: 230px; border-radius: 26px; padding: 16px; min-height: 380px; display: flex; flex-direction: column; gap: 10px; }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo svg { width: 52px; height: 52px; flex: none; }
+  .name { font-weight: 800; font-size: 20px; line-height: 1.1; }
+  .tag { font-size: 12px; opacity: .8; }
+  .q { border-radius: 14px; padding: 12px; font-size: 14px; }
+  .q b { display: block; font-size: 22px; margin-top: 4px; }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .opt { border-radius: 10px; padding: 8px; text-align: center; font-weight: 700; font-size: 14px; }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; }
+  .chip { font-size: 11px; padding: 3px 8px; border-radius: 99px; font-weight: 600; }
+  .palette { display: flex; padding: 0 18px; gap: 6px; }
+  .sw { flex: 1; height: 38px; border-radius: 8px; position: relative; }
+  .sw span { position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; font-size: 10px; color: #777; direction: ltr; }
+  .desc { padding: 28px 18px 18px; font-size: 14px; line-height: 1.6; color: #444; }
+</style>
+</head>
+<body>
+<h1>שלב 3 – בוחרים סגנון, לוגו וצבעים</h1>
+<p class="sub">שלושה כיווני עיצוב. בכל אחד: שם, לוגו, צבעים ומסך לדוגמה מהמשחק.</p>
+
+<div class="grid">
+
+  <!-- A: warm bakery -->
+  <div class="card">
+    <div class="head">א. חם וביתי</div>
+    <div class="phone" style="background:#FFF6E9;color:#4A2E14">
+      <div class="logo">
+        <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="25" fill="#E8A33D"/><path d="M10 31c3-11 29-11 32 0-6 5-26 5-32 0z" fill="#8B5A2B"/><path d="M17 26l2 5M26 23v8M35 26l-2 5" stroke="#F6D7A0" stroke-width="2.5" stroke-linecap="round"/><circle cx="39" cy="14" r="7" fill="#fff"/><path d="M36 14l2 2 4-4" stroke="#4A9C5D" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+        <div><div class="name">מאפידע</div><div class="tag">לומדים את המאפייה, צעד אחרי צעד</div></div>
+      </div>
+      <div class="q" style="background:#fff">כמה עולה <b>🥐 קרואסון שקדים?</b></div>
+      <div class="opts">
+        <div class="opt" style="background:#F6D7A0">12 ₪</div><div class="opt" style="background:#F6D7A0">14 ₪</div>
+        <div class="opt" style="background:#8B5A2B;color:#fff">16 ₪ ✓</div><div class="opt" style="background:#F6D7A0">18 ₪</div>
+      </div>
+      <div class="chips">
+        <span class="chip" style="background:#D9705A;color:#fff">⚠ אגוזים</span><span class="chip" style="background:#D9705A;color:#fff">⚠ גלוטן</span><span class="chip" style="background:#D9705A;color:#fff">⚠ חלב</span>
+      </div>
+    </div>
+    <div class="palette">
+      <div class="sw" style="background:#FFF6E9;border:1px solid #ddd"><span>#FFF6E9</span></div>
+      <div class="sw" style="background:#E8A33D"><span>#E8A33D</span></div>
+      <div class="sw" style="background:#8B5A2B"><span>#8B5A2B</span></div>
+      <div class="sw" style="background:#D9705A"><span>#D9705A</span></div>
+    </div>
+    <div class="desc">צבעי בצק, קרום וזהב, כמו במאפייה עצמה. מרגיש ביתי ונעים, ומתאים לכל גיל. השם "מאפידע" מחבר בין "מאפה" ל"ידע".</div>
+  </div>
+
+  <!-- B: playful game -->
+  <div class="card">
+    <div class="head">ב. משחקי ותוסס</div>
+    <div class="phone" style="background:#2B1748;color:#fff">
+      <div class="logo">
+        <svg viewBox="0 0 52 52"><rect x="1" y="1" width="50" height="50" rx="14" fill="#F5B700"/><text x="26" y="35" font-size="26" text-anchor="middle">🥐</text><circle cx="42" cy="10" r="8" fill="#FF6F91"/><text x="42" y="14" font-size="11" font-weight="800" fill="#fff" text-anchor="middle">?</text></svg>
+        <div><div class="name">קרואסו-קוויז</div><div class="tag">מי יודע יותר על המאפייה?</div></div>
+      </div>
+      <div class="q" style="background:#3E2468">⭐ 120 נק׳ · 🔥 רצף 5<b>🥖 באגט כפרי?</b></div>
+      <div class="opts">
+        <div class="opt" style="background:#4A2C7A">9 ₪</div><div class="opt" style="background:#3DDC97;color:#1b1b1b">11 ₪ ✓</div>
+        <div class="opt" style="background:#4A2C7A">13 ₪</div><div class="opt" style="background:#4A2C7A">15 ₪</div>
+      </div>
+      <div class="chips">
+        <span class="chip" style="background:#FF6F91">⚠ גלוטן</span><span class="chip" style="background:#3DDC97;color:#1b1b1b">🌱 טבעוני</span>
+      </div>
+    </div>
+    <div class="palette">
+      <div class="sw" style="background:#2B1748"><span>#2B1748</span></div>
+      <div class="sw" style="background:#F5B700"><span>#F5B700</span></div>
+      <div class="sw" style="background:#FF6F91"><span>#FF6F91</span></div>
+      <div class="sw" style="background:#3DDC97"><span>#3DDC97</span></div>
+    </div>
+    <div class="desc">מרגיש כמו משחק בטלפון: ניקוד, רצפים וצבעים חזקים. מעודד לחזור ולשחק, ומתאים במיוחד לעובדים צעירים.</div>
+  </div>
+
+  <!-- C: clean professional -->
+  <div class="card">
+    <div class="head">ג. נקי ומקצועי</div>
+    <div class="phone" style="background:#FFFFFF;color:#1F2A44;border:1px solid #e5e5e5">
+      <div class="logo">
+        <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="25" fill="#1F2A44"/><path d="M26 11v30" stroke="#D8B26E" stroke-width="2.5" stroke-linecap="round"/><path d="M26 17c-5-1-8-4-8-4s3 5 8 6M26 17c5-1 8-4 8-4s-3 5-8 6M26 25c-5-1-8-4-8-4s3 5 8 6M26 25c5-1 8-4 8-4s-3 5-8 6M26 33c-5-1-8-4-8-4s3 5 8 6M26 33c5-1 8-4 8-4s-3 5-8 6" stroke="#D8B26E" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+        <div><div class="name">החונך</div><div class="tag">אימון לצוות המאפייה</div></div>
+      </div>
+      <div class="q" style="background:#F3F5F2">איזה מוצר מתאים ללקוח רגיש לגלוטן?</div>
+      <div class="opts">
+        <div class="opt" style="background:#EEF0F4">🥐 קרואסון</div><div class="opt" style="background:#7FA37A;color:#fff">🍫 עוגת שוקולד ללא קמח ✓</div>
+        <div class="opt" style="background:#EEF0F4">🥪 כריך</div><div class="opt" style="background:#EEF0F4">🍞 חלה</div>
+      </div>
+      <div class="chips">
+        <span class="chip" style="background:#C0504D;color:#fff">⚠ ביצים</span><span class="chip" style="background:#C0504D;color:#fff">⚠ חלב</span>
+      </div>
+    </div>
+    <div class="palette">
+      <div class="sw" style="background:#1F2A44"><span>#1F2A44</span></div>
+      <div class="sw" style="background:#D8B26E"><span>#D8B26E</span></div>
+      <div class="sw" style="background:#7FA37A"><span>#7FA37A</span></div>
+      <div class="sw" style="background:#F3F5F2;border:1px solid #ddd"><span>#F3F5F2</span></div>
+    </div>
+    <div class="desc">נקי, רגוע ומסודר, עם שיבולת חיטה בלוגו. נראה כמו כלי עבודה רציני, וקל להציג אותו לבעלי עסקים ולשופטים.</div>
+  </div>
+
+</div>
+</body>
+</html>
