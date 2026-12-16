@@ -74,7 +74,7 @@ def test_approved_promotion_question_returns_answer_and_source(fake_llm):
     assert result["status"] == "answered"
     assert result["source_ids"] == ["promo-001"]
     assert "25" in result["answer"]
-    assert knowledge_chat.NOTE_PROMO_NO_DATES in result["answer"]  # no known dates -> explicit note
+    assert result["answer"] == "יש מבצע: 2 קרואסוני שוקולד ב-25 ש״ח."  # no extra notes on a plain answer
 
 
 def test_inactive_and_expired_promotions_are_not_sent_to_model(fake_llm):
@@ -263,11 +263,33 @@ def test_real_api_smoke():
     assert set(result["source_ids"]) <= {"prod-001", "prod-002", "promo-001", "policy-001"}
 
 
-def test_several_undated_promotions_get_a_plural_note(monkeypatch):
+
+def test_model_gets_no_source_field_and_policy_line_is_kept(fake_llm):
     knowledge = copy.deepcopy(KNOWLEDGE)
-    knowledge["promotions"].append(dict(knowledge["promotions"][0], id="promo-009", title="מבצע נוסף"))
-    monkeypatch.setattr(llm, "complete_json", lambda system, user, **kw: {
-        "answer": "יש שני מבצעים.", "source_ids": ["promo-001", "promo-009"], "status": "answered"})
-    result = answer_question("אילו מבצעים יש?", [], knowledge)
-    assert knowledge_chat.NOTE_PROMOS_NO_DATES in result["answer"]
-    assert knowledge_chat.NOTE_PROMO_NO_DATES not in result["answer"]
+    knowledge["products"][0]["source"] = "נתוני בדיקה סינתטיים בלבד"
+    fake_llm.reply = {
+        "answer": "יש מבצע: 2 קרואסוני שוקולד ב-25 ש״ח.\n\n"
+                  f"{knowledge_chat.POLICY_PREFIX} {knowledge['policies'][0]['title']}: פועלים לפי הנוהל.",
+        "source_ids": ["promo-001", knowledge["policies"][0]["id"]], "status": "answered"}
+    result = answer_question("יש מבצע על קרואסונים?", [], knowledge)
+    sent = fake_llm.calls[-1]["user"]
+    assert "סינתטיים" not in sent and '"source"' not in sent
+    assert knowledge["products"][0]["name"] in sent
+    assert knowledge_chat.POLICY_PREFIX in knowledge_chat.SYSTEM_PROMPT
+    assert result["status"] == "answered"
+    assert result["answer"].split("\n")[0] == "יש מבצע: 2 קרואסוני שוקולד ב-25 ש״ח."
+    assert knowledge_chat.POLICY_PREFIX in result["answer"]
+
+
+def test_allergen_note_is_skipped_when_the_allergen_policy_is_cited(monkeypatch):
+    knowledge = copy.deepcopy(KNOWLEDGE)
+    knowledge["products"][0]["allergens"] = ["גלוטן"]
+    knowledge["policies"].append({"id": "policy-003", "title": "בירור אלרגנים ומידע שאינו ודאי", "text": "בודקים באריזה."})
+    reply = {"answer": "במאגר רשום גלוטן.", "source_ids": ["prod-001"], "status": "answered"}
+    monkeypatch.setattr(llm, "complete_json", lambda system, user, **kw: dict(reply))
+    assert knowledge_chat.NOTE_ALLERGENS in answer_question("יש גלוטן?", [], knowledge)["answer"]
+    reply["source_ids"] = ["prod-001", "policy-003"]
+    reply["answer"] += f"\n\n{knowledge_chat.POLICY_PREFIX} בירור אלרגנים: בודקים באריזה."
+    result = answer_question("יש גלוטן?", [], knowledge)
+    assert result["status"] == "answered"
+    assert knowledge_chat.NOTE_ALLERGENS not in result["answer"]

@@ -4,6 +4,7 @@ The model is replaced by fakes, so these tests never call a paid API, and the st
 writes to a temporary folder, never to data/.
 """
 
+import base64
 import json
 import shutil
 import threading
@@ -115,6 +116,7 @@ def test_simulation_round_trip_uses_a_snapshot(base_url, monkeypatch):
     status, ev = call(base_url, "/api/sim/evaluate", {"sim_id": started["sim_id"]})
     assert status == 200
     assert ev["evaluation"]["recommended_scenario"] == "recommendation"  # sales is the weakest
+    assert [p["id"] for p in ev["policies"]] == ["policy-005"]  # the store's own sales policy
 
 
 def test_unknown_simulation_and_model_errors_are_friendly(base_url, monkeypatch):
@@ -140,3 +142,46 @@ def test_bad_requests_do_not_crash(base_url):
 
 def test_ingestion_error_maps_to_400():
     assert server._error_for(ingestion.IngestionError("x")) == (400, "x")
+
+
+def test_voice_round_trip_uses_the_audio_module(base_url, monkeypatch):
+    from core import audio
+    seen = {}
+    def fake_transcribe(data, mime):
+        seen["audio"], seen["mime"] = data, mime
+        return "שלום, איך אפשר לעזור?"
+    monkeypatch.setattr(audio, "transcribe_audio", fake_transcribe)
+    monkeypatch.setattr(audio, "synthesize_speech", lambda text: b"RIFF" + text.encode("utf-8"))
+    status, body = call(base_url, "/api/audio/transcribe",
+                        {"audio": base64.b64encode(b"voice-bytes").decode(), "mime": "audio/webm;codecs=opus"})
+    assert status == 200 and body["text"] == "שלום, איך אפשר לעזור?"
+    assert seen == {"audio": b"voice-bytes", "mime": "audio/webm;codecs=opus"}
+    status, body = call(base_url, "/api/audio/speak", {"text": "שלום"})
+    assert status == 200 and body["mime"] == "audio/wav"
+    assert base64.b64decode(body["audio"]) == b"RIFF" + "שלום".encode("utf-8")
+
+
+def test_voice_errors_are_clear_and_bad_audio_is_refused(base_url, monkeypatch):
+    from core import audio
+    def no_speech(data, mime):
+        raise audio.AudioUnavailableError("no speech recognised")
+    def offline(text):
+        raise audio.AudioUnavailableError("Gemini returned HTTP 500")
+    monkeypatch.setattr(audio, "transcribe_audio", no_speech)
+    monkeypatch.setattr(audio, "synthesize_speech", offline)
+    status, body = call(base_url, "/api/audio/transcribe", {"audio": base64.b64encode(b"x").decode(), "mime": "audio/webm"})
+    assert status == 422 and "לא שמעתי" in body["error"]
+    status, body = call(base_url, "/api/audio/speak", {"text": "שלום"})
+    assert status == 503 and "HTTP" not in body["error"]
+    status, _ = call(base_url, "/api/audio/transcribe", {"audio": "not base64!!", "mime": "audio/webm"})
+    assert status == 400
+
+
+def test_feedback_comes_with_the_scenario_policies():
+    knowledge = {"policies": [
+        {"id": "policy-001", "title": "טיפול בתלונה על מוצר פגום", "text": "מקשיבים ומציעים פתרון."},
+        {"id": "policy-005", "title": "התאמת מוצרים, מכירה משלימה והצגת מבצעים", "text": "מבררים צורך."},
+    ]}
+    assert [p["id"] for p in server._policies_for("complaint", knowledge)] == ["policy-001"]
+    assert [p["id"] for p in server._policies_for("recommendation", knowledge)] == ["policy-005"]
+    assert [p["id"] for p in server._policies_for("promotion", knowledge)] == ["policy-005"]
