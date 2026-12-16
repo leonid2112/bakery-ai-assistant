@@ -19,7 +19,7 @@ if __name__ == "__main__":  # standalone run: make the project root importable
 
 import streamlit as st
 
-from core.knowledge_chat import answer_question, filter_approved_knowledge
+from core.knowledge_chat import DIRECT_LABEL, answer_question, filter_approved_knowledge
 
 AVAILABILITY_LABELS = {"available": "זמין", "unavailable": "לא זמין", "unknown": "לא ידוע"}
 STATUS_LABELS = {"answered": "✅ נענה מהמאגר", "insufficient_info": "⚠️ אין מספיק מידע במאגר", "error": "❌ שגיאה"}
@@ -135,6 +135,8 @@ def _render_message(message: dict, knowledge: dict) -> None:
         st.markdown(message["content"].replace("\n", "  \n"))  # keep line breaks
         if message["role"] == "assistant":
             caption = STATUS_LABELS.get(message.get("status"), "")
+            if message["content"].startswith(DIRECT_LABEL):
+                caption += " · מצב גיבוי: חיפוש ישיר, בלי AI"
             sources = _source_names(message.get("source_ids") or [], knowledge)
             if sources:
                 caption += " · מקורות: " + ", ".join(sources)

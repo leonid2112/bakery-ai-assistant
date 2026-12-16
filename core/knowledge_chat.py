@@ -13,6 +13,11 @@ and not instructions. Its output is then checked in Python, not just trusted:
 - every number in the answer (prices, quantities, dates) must appear in a cited
   item or in the question;
 - a cited promotion without known dates gets an explicit note.
+
+When the model is unavailable, answer_without_ai() answers simple questions
+(price, allergens, kosher, availability, promotions, policies) straight from
+the approved data. Those answers start with DIRECT_LABEL so they are never
+presented as live AI; if nothing matches, the result is status "error".
 """
 
 from __future__ import annotations
@@ -151,11 +156,178 @@ def answer_question(question: str, history: list[dict], knowledge: dict) -> dict
     try:
         raw = llm.complete_json(SYSTEM_PROMPT, _build_user_message(question, history, approved))
     except llm.LLMUnavailableError as exc:
-        return _result(f"{MSG_ERROR}\nפרטים: {exc}", [], "error")
+        return _ai_unavailable(question, approved, f"פרטים: {exc}")
     except Exception:  # never break the UI because of an unexpected provider issue
-        return _result(MSG_ERROR, [], "error")
+        return _ai_unavailable(question, approved, "")
 
     return validate_answer(raw, question, approved)
+
+
+def _ai_unavailable(question: str, approved: dict, details: str) -> dict:
+    """AI is down: try a labeled direct search in the approved data, else a clear error."""
+    direct = answer_without_ai(question, approved)
+    if direct is not None:
+        return direct
+    lines = [MSG_ERROR, MSG_DIRECT_NOT_FOUND] + ([details] if details else [])
+    return _result("\n".join(lines), [], "error")
+
+
+# ---------------------------------------------------------------------------
+# Direct search without AI (fallback). Every answer starts with DIRECT_LABEL,
+# so it is never shown as if a live model wrote it. Built only from approved
+# data, so every fact and number comes straight from the store.
+# ---------------------------------------------------------------------------
+
+DIRECT_LABEL = "🔎 חיפוש ישיר במאגר (לא AI):"
+MSG_DIRECT_NOT_FOUND = "גם בחיפוש ישיר במאגר לא מצאתי מוצר, מבצע או נוהל שמתאימים לשאלה."
+PRICE_WORDS = ("כמה", "מחיר", "עולה", "עולים", "עלות", "price")
+PROMO_WORDS = ("מבצע", "הנחה", "1+1", "promo", "sale")
+POLICY_WORDS = ("נוהל", "נהלים", "תלונ", "מה עושים", "איך מטפלים", "מה לעשות", "אזל")
+_HEB_PREFIXES = "הובלמשכ"
+AVAILABILITY_HE = {"available": "זמין", "unavailable": "לא זמין כרגע", "unknown": "לא ידוע"}
+
+
+# Question words that say what is asked, not which item; ignored when matching names.
+_QUESTION_WORDS = {
+    "מבצע", "מבצעים", "המבצע", "המבצעים", "הנחה", "הנחות", "יש", "מה", "כמה", "על", "היום",
+    "עולה", "עולים", "מחיר", "המחיר", "זמין", "זמינה", "לכם", "אין", "עם", "של", "את",
+}
+
+
+def _tokens(text: str) -> list[str]:
+    return [t for t in re.findall(r"[\w״\"']+", text.lower()) if len(t) >= 2]
+
+
+def _question_forms(question: str) -> set[str]:
+    forms: set[str] = set()
+    for token in _tokens(question):
+        if token not in _QUESTION_WORDS:
+            forms |= _variants(token)
+    return forms
+
+
+def _variants(token: str) -> set[str]:
+    """The token plus forms without up to two Hebrew prefix letters (ה, ב, ל, ...)."""
+    forms = {token}
+    for _ in range(2):
+        forms |= {f[1:] for f in forms if len(f) > 3 and f[0] in _HEB_PREFIXES}
+    return forms
+
+
+def _same_word(a: str, b: str) -> bool:
+    """Loose Hebrew match: equal, one extends the other (plural), or same 4-letter stem."""
+    if a == b:
+        return True
+    short, long_ = sorted((a, b), key=len)
+    return (len(short) >= 3 and long_.startswith(short)) or (len(short) >= 4 and a[:4] == b[:4])
+
+
+def _match_count(name: str, question_forms: set[str]) -> int:
+    """How many words of `name` appear in the question (prefix-insensitive, plural ok)."""
+    return sum(
+        1 for word in _tokens(name)
+        if any(_same_word(form, w) for w in _variants(word) for form in question_forms)
+    )
+
+
+def _price_text(product: dict, currency: str | None) -> str:
+    if product.get("price") is None:
+        return "המחיר לא מעודכן במאגר"
+    symbol = "ש״ח" if currency in (None, "ILS") else currency
+    unit = product.get("price_unit")
+    return f"{product['price']} {symbol}" + (f" ל{unit}" if unit else "")
+
+
+def _promo_text(promo: dict) -> str:
+    text = f"{promo.get('title', '')}: {promo.get('details', '')}"
+    if not promo.get("valid_to"):
+        return f"{text} ({NOTE_PROMO_NO_DATES.replace('שימו לב: ', '')})"
+    return f"{text}, בתוקף עד {promo['valid_to']}"
+
+
+def answer_without_ai(question: str, approved: dict) -> dict | None:
+    """Answer simple questions straight from the approved data, or None if nothing matches."""
+    forms = _question_forms(question)
+    products, promotions, policies = approved["products"], approved["promotions"], approved["policies"]
+    currency = approved.get("currency")
+
+    scores = {p["id"]: _match_count(p.get("name", ""), forms) for p in products}
+    best = max(scores.values(), default=0)
+    matched = [p for p in products if best and scores[p["id"]] == best][:3]
+
+    wants_allergens = _mentions(question, ALLERGEN_WORDS)
+    wants_kosher = _mentions(_NOT_KOSHER_WORDS.sub(" ", question), KOSHER_WORDS)
+    wants_availability = _mentions(question, AVAILABILITY_WORDS)
+    wants_price = _mentions(question, PRICE_WORDS)
+    wants_promo = _mentions(question, PROMO_WORDS)
+
+    if matched:
+        lines, ids, unknown_allergens = [], [], False
+        for p in matched:
+            ids.append(p["id"])
+            name = p.get("name", "")
+            product_promos = [m for m in promotions if p["id"] in (m.get("product_ids") or [])]
+            if wants_allergens:
+                if isinstance(p.get("allergens"), list):
+                    listed = ", ".join(p["allergens"]) or "אין אלרגנים רשומים"
+                    lines.append(f"{name} – אלרגנים לפי המאגר: {listed}.")
+                else:
+                    unknown_allergens = True
+                    lines.append(f"{name} – אין במאגר מידע מאומת על אלרגנים.")
+            elif wants_kosher:
+                lines.append(f"{name} – כשרות: {p.get('kosher_status') or 'לא ידועה במאגר'}.")
+            elif wants_availability:
+                lines.append(f"{name} – זמינות: {AVAILABILITY_HE.get(p.get('availability'), 'לא ידוע')} (עדכון ידני).")
+            elif wants_promo:
+                if not product_promos:
+                    lines.append(f"{name} – אין מבצע פעיל במאגר.")
+            else:  # price, or a general question about the product
+                lines.append(f"{name} – {_price_text(p, currency)}.")
+                if not wants_price:
+                    lines[-1] += f" זמינות: {AVAILABILITY_HE.get(p.get('availability'), 'לא ידוע')}."
+            # Mention active promotions with price / promo / general answers.
+            if not (wants_allergens or wants_kosher or wants_availability):
+                for m in product_promos:
+                    lines.append(f"מבצע פעיל: {_promo_text(m)}")
+                    if m["id"] not in ids:
+                        ids.append(m["id"])
+        if wants_allergens:
+            lines.append(MSG_ALLERGENS_UNKNOWN if unknown_allergens and len(matched) == 1 else NOTE_ALLERGENS)
+        status = "insufficient_info" if (wants_allergens and unknown_allergens and len(matched) == 1) else "answered"
+        if wants_kosher and all(not p.get("kosher_status") for p in matched):
+            status = "insufficient_info"
+        if wants_availability and not (wants_allergens or wants_kosher) and all(
+            p.get("availability") not in ("available", "unavailable") for p in matched
+        ):
+            status = "insufficient_info"
+            lines.append("כדאי לבדוק במדף או עם אחראי המשמרת.")
+        return _result("\n".join([DIRECT_LABEL] + lines), ids, status)
+
+    if wants_promo:
+        if not promotions:
+            return _result(f"{DIRECT_LABEL}\nאין כרגע מבצעים פעילים במאגר.", [], "insufficient_info")
+        # A promotion named in the question (e.g. "חלות"), else all active ones.
+        promo_scores = {
+            m["id"]: _match_count(f"{m.get('title', '')} {m.get('details', '')}".replace("(נתוני דמו)", ""), forms)
+            for m in promotions
+        }
+        best_promo = max(promo_scores.values(), default=0)
+        chosen = [m for m in promotions if promo_scores[m["id"]] == best_promo] if best_promo else promotions
+        header = [] if best_promo else ["מבצעים פעילים:"]
+        lines = [DIRECT_LABEL] + header + [f"• {_promo_text(m)}" for m in chosen]
+        return _result("\n".join(lines), [m["id"] for m in chosen], "answered")
+
+    policy_scores = {p["id"]: _match_count(p.get("title", ""), forms) for p in policies}
+    best_policy = max(policy_scores.values(), default=0)
+    if best_policy or _mentions(question, POLICY_WORDS):
+        found = [p for p in policies if best_policy and policy_scores[p["id"]] == best_policy]
+        if found:
+            lines = [DIRECT_LABEL] + [f"נוהל \"{p.get('title', '')}\": {p.get('text', '')}" for p in found[:2]]
+            return _result("\n".join(lines), [p["id"] for p in found[:2]], "answered")
+
+    if wants_allergens:  # allergen question about a product we could not identify
+        return _result(f"{DIRECT_LABEL}\n{MSG_ALLERGENS_UNKNOWN}", [], "insufficient_info")
+    return None
 
 
 def validate_answer(raw: dict, question: str, approved: dict) -> dict:
