@@ -182,7 +182,8 @@ DIRECT_LABEL = "🔎 חיפוש ישיר במאגר (לא AI):"
 MSG_DIRECT_NOT_FOUND = "גם בחיפוש ישיר במאגר לא מצאתי מוצר, מבצע או נוהל שמתאימים לשאלה."
 PRICE_WORDS = ("כמה", "מחיר", "עולה", "עולים", "עלות", "price")
 PROMO_WORDS = ("מבצע", "הנחה", "1+1", "promo", "sale")
-POLICY_WORDS = ("נוהל", "נהלים", "תלונ", "מה עושים", "איך מטפלים", "מה לעשות", "אזל")
+POLICY_WORDS = ("נוהל", "נהלים", "תלונ", "מה עושים", "איך מטפלים", "מה לעשות", "אזל",
+                "לקוח", "פער", "טעות", "כועס", "תור")
 _HEB_PREFIXES = "הובלמשכ"
 AVAILABILITY_HE = {"available": "זמין", "unavailable": "לא זמין כרגע", "unknown": "לא ידוע"}
 
@@ -262,7 +263,8 @@ def answer_without_ai(question: str, approved: dict) -> dict | None:
     wants_promo = _mentions(question, PROMO_WORDS)
 
     if matched:
-        lines, ids, unknown_allergens = [], [], False
+        lines, ids = [], []
+        related_promos: dict[str, dict] = {}  # each promotion once, even if several products share it
         for p in matched:
             ids.append(p["id"])
             name = p.get("name", "")
@@ -272,14 +274,15 @@ def answer_without_ai(question: str, approved: dict) -> dict | None:
                     listed = ", ".join(p["allergens"]) or "אין אלרגנים רשומים"
                     lines.append(f"{name} – אלרגנים לפי המאגר: {listed}.")
                 else:
-                    unknown_allergens = True
                     lines.append(f"{name} – אין במאגר מידע מאומת על אלרגנים.")
             elif wants_kosher:
                 lines.append(f"{name} – כשרות: {p.get('kosher_status') or 'לא ידועה במאגר'}.")
             elif wants_availability:
                 lines.append(f"{name} – זמינות: {AVAILABILITY_HE.get(p.get('availability'), 'לא ידוע')} (עדכון ידני).")
             elif wants_promo:
-                if not product_promos:
+                if product_promos:
+                    lines.append(f"{name} – יש מבצע פעיל (פירוט למטה).")
+                else:
                     lines.append(f"{name} – אין מבצע פעיל במאגר.")
             else:  # price, or a general question about the product
                 lines.append(f"{name} – {_price_text(p, currency)}.")
@@ -288,12 +291,15 @@ def answer_without_ai(question: str, approved: dict) -> dict | None:
             # Mention active promotions with price / promo / general answers.
             if not (wants_allergens or wants_kosher or wants_availability):
                 for m in product_promos:
-                    lines.append(f"מבצע פעיל: {_promo_text(m)}")
-                    if m["id"] not in ids:
-                        ids.append(m["id"])
+                    related_promos.setdefault(m["id"], m)
+        for m in related_promos.values():
+            lines.append(f"מבצע פעיל: {_promo_text(m)}")
+            ids.append(m["id"])
+        # Allergens unknown for every matched product: nothing verified to say.
+        no_verified_allergens = wants_allergens and all(not isinstance(p.get("allergens"), list) for p in matched)
         if wants_allergens:
-            lines.append(MSG_ALLERGENS_UNKNOWN if unknown_allergens and len(matched) == 1 else NOTE_ALLERGENS)
-        status = "insufficient_info" if (wants_allergens and unknown_allergens and len(matched) == 1) else "answered"
+            lines.append(MSG_ALLERGENS_UNKNOWN if no_verified_allergens else NOTE_ALLERGENS)
+        status = "insufficient_info" if no_verified_allergens else "answered"
         if wants_kosher and all(not p.get("kosher_status") for p in matched):
             status = "insufficient_info"
         if wants_availability and not (wants_allergens or wants_kosher) and all(
@@ -302,6 +308,15 @@ def answer_without_ai(question: str, approved: dict) -> dict | None:
             status = "insufficient_info"
             lines.append("כדאי לבדוק במדף או עם אחראי המשמרת.")
         return _result("\n".join([DIRECT_LABEL] + lines), ids, status)
+
+    # A question about handling a situation ("לקוח כועס", "פער במחיר") goes to a policy
+    # before the promotion list, even when it mentions a promotion.
+    policy_scores = {p["id"]: _match_count(p.get("title", ""), forms) for p in policies}
+    best_policy = max(policy_scores.values(), default=0)
+    if best_policy and _mentions(question, POLICY_WORDS):
+        found = [p for p in policies if policy_scores[p["id"]] == best_policy][:2]
+        lines = [DIRECT_LABEL] + [f"נוהל \"{p.get('title', '')}\": {p.get('text', '')}" for p in found]
+        return _result("\n".join(lines), [p["id"] for p in found], "answered")
 
     if wants_promo:
         if not promotions:
@@ -317,10 +332,8 @@ def answer_without_ai(question: str, approved: dict) -> dict | None:
         lines = [DIRECT_LABEL] + header + [f"• {_promo_text(m)}" for m in chosen]
         return _result("\n".join(lines), [m["id"] for m in chosen], "answered")
 
-    policy_scores = {p["id"]: _match_count(p.get("title", ""), forms) for p in policies}
-    best_policy = max(policy_scores.values(), default=0)
-    if best_policy or _mentions(question, POLICY_WORDS):
-        found = [p for p in policies if best_policy and policy_scores[p["id"]] == best_policy]
+    if best_policy:
+        found = [p for p in policies if policy_scores[p["id"]] == best_policy]
         if found:
             lines = [DIRECT_LABEL] + [f"נוהל \"{p.get('title', '')}\": {p.get('text', '')}" for p in found[:2]]
             return _result("\n".join(lines), [p["id"] for p in found[:2]], "answered")

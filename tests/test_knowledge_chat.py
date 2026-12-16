@@ -210,13 +210,33 @@ def test_direct_search_unknown_kosher_is_insufficient(no_api_key):
 
 
 def test_direct_search_works_on_real_seed(no_api_key):
-    from datetime import date
-
+    """Whatever Or's seed holds: a product named in the question is found, with its real price."""
     from core.store import read_knowledge
-    if date.today() > date(2026, 12, 31):
-        pytest.skip("the seed's 'חלה בשישי' demo promotion has expired")
-    result = answer_question("יש מבצע על חלות?", [], read_knowledge())
-    assert result["source_ids"] == ["promo-002"]
+    knowledge = read_knowledge()
+    product = next(p for p in knowledge["products"] if p.get("price") is not None)
+    result = answer_question(f"כמה עולה {product['name']}?", [], knowledge)
+    assert result["answer"].startswith(knowledge_chat.DIRECT_LABEL)
+    assert product["id"] in result["source_ids"]
+    assert str(product["price"]) in result["answer"]
+    valid = {i["id"] for key in ("products", "promotions", "policies") for i in knowledge[key]}
+    assert set(result["source_ids"]) <= valid
+
+
+def test_shared_promotion_is_listed_once(no_api_key):
+    knowledge = copy.deepcopy(KNOWLEDGE)
+    knowledge["products"].append(dict(knowledge["products"][0], id="prod-003", name="קרואסון שוקולד גדול"))
+    knowledge["promotions"][0]["product_ids"] = ["prod-001", "prod-003"]
+    result = answer_question("כמה עולה קרואסון שוקולד?", [], knowledge)
+    assert result["answer"].count("מבצע פעיל") == 1
+    assert result["source_ids"].count("promo-001") == 1
+
+
+def test_situation_question_prefers_policy_over_promotions(no_api_key):
+    knowledge = copy.deepcopy(KNOWLEDGE)
+    knowledge["policies"].append({"id": "policy-002", "title": "טיפול בפער במחיר או במבצע",
+                                  "text": "בודקים מול המאגר ומערבים את אחראי המשמרת.", "source": "demo-policy"})
+    result = answer_question("לקוח אומר שהמחיר בקופה שונה מהמבצע", [], knowledge)
+    assert result["source_ids"] == ["policy-002"]
 
 
 def test_parse_json_handles_fences_and_rejects_non_objects():

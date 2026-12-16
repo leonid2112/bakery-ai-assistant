@@ -100,12 +100,23 @@ def _product_row(p: dict, currency: str | None) -> str:
         _cell(allergens_text),
         _cell(p.get("kosher_status")),
     ]
-    return "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
+    # data-label lets the phone layout show each value as "label: value" inside a card.
+    return "<tr>" + "".join(
+        f'<td data-label="{label}">{c}</td>' for label, c in zip(CATALOG_COLUMNS, cells)
+    ) + "</tr>"
+
+
+CATALOG_COLUMNS = ("מוצר", "קטגוריה", "מחיר", "זמינות", "אלרגנים", "כשרות")
+ALL_CATEGORIES = "כל הקטגוריות"
 
 
 def _render_catalog(approved: dict) -> None:
     query = st.text_input("חיפוש מוצר", key="chat_catalog_query", placeholder="למשל: קרואסון").strip()
+    categories = sorted({p.get("category") or "לא ידוע" for p in approved["products"]})
+    category = st.selectbox("קטגוריה", [ALL_CATEGORIES, *categories], key="chat_catalog_category")
     products = approved["products"]
+    if category != ALL_CATEGORIES:
+        products = [p for p in products if (p.get("category") or "לא ידוע") == category]
     if query:
         products = [p for p in products if query in f"{p.get('name', '')} {p.get('category', '')}"]
     if not approved["products"]:
@@ -113,7 +124,8 @@ def _render_catalog(approved: dict) -> None:
     elif not products:
         st.info("לא נמצאו מוצרים מתאימים לחיפוש.")
     else:
-        head = "".join(f"<th>{h}</th>" for h in ("מוצר", "קטגוריה", "מחיר", "זמינות", "אלרגנים", "כשרות"))
+        st.caption(f"{len(products)} מוצרים")
+        head = "".join(f"<th>{h}</th>" for h in CATALOG_COLUMNS)
         body = "".join(_product_row(p, approved.get("currency")) for p in products)
         st.markdown(  # every value is escaped in _cell / _pill
             f'<table class="chat-table" dir="rtl"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>',
@@ -167,19 +179,43 @@ def _render_message(message: dict, knowledge: dict) -> None:
                 st.caption(caption)
 
 
+def _ask(text: str) -> None:
+    st.session_state["chat_pending"] = text
+
+
+def _suggested_questions(approved: dict) -> list[str]:
+    """Up to three example questions built from the current store, so they always match it."""
+    products = approved["products"]
+    priced = next((p for p in products if p.get("price") is not None), None)
+    no_allergens = next((p for p in products if p.get("allergens") is None), None)
+    questions = []
+    if priced:
+        questions.append(f"כמה עולה {priced['name']}?")
+    if approved["promotions"]:
+        questions.append("מה המבצעים היום?")
+    if no_allergens:
+        questions.append(f"יש אגוזים ב{no_allergens['name']}?")  # shows the "not verified" answer
+    return questions
+
+
 def _render_chat(knowledge: dict) -> None:
     if "chat_history" not in st.session_state:
         st.session_state["chat_history"] = []
     history = st.session_state["chat_history"]
 
     if not history:
-        st.caption("לדוגמה: כמה עולה קרואסון שוקולד? · יש מבצע על חלות? · יש אגוזים ברוגלך?")
+        suggestions = _suggested_questions(filter_approved_knowledge(knowledge))
+        if suggestions:
+            st.caption("שאלות לדוגמה, לחצו כדי לשאול:")
+            with st.container(horizontal=True):
+                for i, text in enumerate(suggestions):
+                    st.button(text, key=f"chat_suggest_{i}", on_click=_ask, args=(text,))
     messages_box = st.container()  # keeps the conversation above the input box
     with messages_box:
         for message in history:
             _render_message(message, knowledge)
 
-    question = st.chat_input("כתבו שאלה...", key="chat_input")
+    question = st.chat_input("כתבו שאלה...", key="chat_input") or st.session_state.pop("chat_pending", None)
     if question:
         user_message = {"role": "user", "content": question}
         with messages_box:
@@ -220,6 +256,24 @@ CHAT_CSS = """<style>
 .chat-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .75rem; margin-bottom: 1rem; }
 .chat-card { background: #EEF4F1; border-right: 4px solid #1F5F58; border-radius: 10px; padding: .75rem 1rem; color: #20302D; }
 .chat-card-note { color: #5B6B67; font-size: .85em; margin-top: .25rem; }
+/* Phones: each product row becomes a card with "label: value" lines. */
+@media (max-width: 640px) {
+  .chat-table { border: none; border-radius: 0; }
+  .chat-table thead { display: none; }
+  .chat-table, .chat-table tbody, .chat-table tr, .chat-table td { display: block; width: 100%; }
+  .chat-table tr { border: 1px solid #D5E3DD; border-radius: 12px; margin-bottom: .6rem;
+    padding: .5rem .85rem; background: #FFFFFF; }
+  .chat-table td { display: flex; justify-content: space-between; align-items: center; gap: .75rem;
+    padding: 3px 0; border: none; }
+  .chat-table td::before { content: attr(data-label); color: #5B6B67; font-size: .85em; flex-shrink: 0; }
+  .chat-table td:first-child { font-size: 1.05em; padding-bottom: 6px; margin-bottom: 4px;
+    border-bottom: 1px solid #EEF4F1; }
+  .chat-table td:first-child::before { content: none; }
+  .chat-table td { text-align: left; }
+  .chat-table td:first-child { text-align: right; }
+  .chat-table td[data-label="קטגוריה"] { display: none; }  /* the category filter above covers it */
+  .chat-cards { grid-template-columns: 1fr; }
+}
 </style>"""
 # Only for the standalone dev run; inside app.py the app shell sets RTL for every page.
 STANDALONE_RTL_CSS = "<style>.stApp { direction: rtl; } .stApp p, .stApp label, .stApp input { text-align: right; }</style>"
