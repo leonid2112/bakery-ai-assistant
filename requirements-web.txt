@@ -1,4 +1,0 @@
-# Only what the web app (python -m web.server) needs, for a fast hosted build.
-# The full requirements.txt adds Streamlit, pandas and the test tools.
-openai>=3.71,<4
-python-dotenv>=1.0

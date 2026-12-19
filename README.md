@@ -3,8 +3,6 @@
 **An AI assistant that helps bakery employees answer customers correctly, and practise service and sales.**
 Built in Hebrew, for a phone, at the HIT *AI for Good* Buildathon (December 2026).
 
-**Live demo:** _link coming soon_ · **Demo video:** _see below_
-
 <p align="center">
   <img src="docs/screenshots/1-chat.jpg" width="200" alt="Employee chat: answer from the store's data, with the related policy">
   <img src="docs/screenshots/2-manager.jpg" width="200" alt="Manager: AI turns free text into a draft that the manager approves">
@@ -71,18 +69,6 @@ python -m web.server               # open http://localhost:8000
 Without a key, the chat still answers simple questions from the data (labelled *not AI*), and the other screens say clearly that AI is unavailable.
 
 Tests: `python -m pytest -q`
-
-## Hosting the public demo
-
-`render.yaml` deploys the app to [Render](https://render.com) as a free web service. The API key is entered in Render's settings only, never in the repository.
-
-With `--public` (used by `render.yaml`) the server:
-
-- listens on the host's `$PORT`, with a `/healthz` check;
-- limits AI calls per visitor per hour and for everyone per day (`DEMO_AI_PER_VISITOR`, `DEMO_AI_PER_DAY`), so the key's quota can't be drained;
-- puts the demo data back 30 minutes after a visitor changes it (`DEMO_RESET_MINUTES`).
-
-The microphone works on the hosted HTTPS link as well as on `localhost`.
 
 ## Limits (honest list)
 
