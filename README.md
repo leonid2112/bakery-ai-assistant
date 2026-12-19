@@ -84,17 +84,6 @@ With `--public` (used by `render.yaml`) the server:
 
 The microphone works on the hosted HTTPS link as well as on `localhost`.
 
-## Team
-
-| | Part |
-|---|---|
-| **Leonid** | Grounded employee chat and its answer checks (`core/knowledge_chat.py`), the shared model wrapper (`core/llm.py`), the phone web app and its API (`web/`): connecting the team's design to the backend, the talking customer and voice replies |
-| **Or** | Knowledge store and manager intake: drafts, checks, approval (`core/store.py`, `core/ingestion.py`), demo data |
-| **Anita** | Practice simulation and evaluation (`core/simulation.py`) |
-| **Ilai** | Speech-to-text and text-to-speech (`core/audio.py`) |
-
-The app's visual design was made by the team.
-
 ## Limits (honest list)
 
 - All data is demo data, and the allergen details are synthetic. This is not verified manufacturer information.
