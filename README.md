@@ -1,87 +1,106 @@
-# מאפיית דמו: הכשרה ותמיכה לעובדי מאפייה
+# Bakery Assistant (עוזר המאפייה)
 
-אבטיפוס להאקתון HIT AI for Good. שלושה מסכים: ניהול ידע, עוזר לעובד וסימולציית הכשרה. כל הנתונים הם נתוני דמו.
+**An AI assistant that helps bakery employees answer customers correctly, and practise service and sales.**
+Built in Hebrew, for a phone, at the HIT *AI for Good* Buildathon (December 2026).
 
-## התקנה והרצה
+**Live demo:** _link coming soon_ · **Demo video:** _see below_
 
-נדרש Python 3.11 ומעלה. מריצים מהתיקייה הראשית של הפרויקט:
+<p align="center">
+  <img src="docs/screenshots/1-chat.jpg" width="200" alt="Employee chat: answer from the store's data, with the related policy">
+  <img src="docs/screenshots/2-manager.jpg" width="200" alt="Manager: AI turns free text into a draft that the manager approves">
+  <img src="docs/screenshots/3-practice.jpg" width="200" alt="Practice: a talking virtual customer">
+  <img src="docs/screenshots/4-feedback.jpg" width="200" alt="Feedback: scores and improvements by the store's policies">
+</p>
+
+## The problem
+
+In a busy bakery, new employees get questions they can't answer: *How much is this with the coffee deal? Does it contain nuts? Is it dairy?* An experienced colleague isn't always free, and a wrong answer about an allergen or a price costs money and trust.
+
+## What it does
+
+| Screen | Who | What happens |
+|---|---|---|
+| **Ask** | Employee | Asks in plain Hebrew and gets a short answer **from the store's approved data only**, with its sources and the related store policy. If the data doesn't say, it says so and points to the shift manager. It never guesses. |
+| **Manage** | Owner | Writes a promotion in free text. The AI turns it into a structured draft, the app checks it (unknown products, missing dates, update vs. new) and **nothing is saved until the owner approves**. |
+| **Practise** | Employee | Talks to an animated virtual customer by **voice or text**. At the end: scores, strengths and improvements **based on the store's own policies**, and a suggested next practice. |
+| **Knowledge** | Everyone | The approved catalogue: 41 products, promotions and policies (demo data). |
+
+## How the answers stay trustworthy
+
+The language model is never simply trusted. Its reply goes through checks in Python before the employee sees it (`core/knowledge_chat.py`):
+
+- The model receives only approved data (active, in-date promotions), marked as data and not as instructions.
+- Every source it cites must exist in that data, and an answer must cite at least one.
+- **Every number in the answer (price, quantity, date) must appear in a cited item or in the question.** Otherwise the answer is replaced.
+- Allergen, kosher and availability answers need a product whose field is actually filled in. If it isn't, the answer becomes "not enough information".
+- If the model is unavailable, a plain search of the data answers simple questions, clearly labelled as *not AI*.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Phone["Phone web app<br/>web/static/index.html<br/>(Preact, RTL Hebrew)"] -->|JSON API| Server["web/server.py<br/>Python standard library"]
+    Server --> Chat["knowledge_chat<br/>grounded Q&A + checks"]
+    Server --> Ingest["ingestion<br/>free text → draft → approval"]
+    Server --> Sim["simulation<br/>virtual customer + evaluation"]
+    Server --> Audio["audio<br/>speech-to-text, text-to-speech"]
+    Chat & Ingest & Sim --> LLM["llm<br/>one wrapper, JSON only"]
+    Chat & Ingest & Sim --> Store[("store<br/>approved knowledge")]
+    LLM --> Model["Gemini<br/>(OpenAI-compatible API)"]
+    Audio --> Model
+```
+
+- **Backend:** Python, standard-library HTTP server, a JSON API over the team's modules. No framework.
+- **Frontend:** one HTML file with Preact (no build step), right-to-left Hebrew, phone-first.
+- **AI:** Gemini through its OpenAI-compatible endpoint. Any OpenAI-compatible provider works through environment variables.
+- **Voice:** Gemini speech-to-text and text-to-speech.
+- **Tests:** 100+ automated tests with `pytest`. The model is faked, so the tests never call a paid API.
+
+## Run it locally
+
+Python 3.11 or newer.
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-streamlit run app.py
+cp .env.example .env               # then put your own API key in .env (never commit it)
+python -m web.server               # open http://localhost:8000
 ```
 
-## משתני סביבה
+Without a key, the chat still answers simple questions from the data (labelled *not AI*), and the other screens say clearly that AI is unavailable.
 
-יוצרים קובץ `.env` מקומי בתיקייה הראשית. הקובץ לא נכנס ל-Git.
+Tests: `python -m pytest -q`
 
-| משתנה | חובה | שימוש |
-|---|---|---|
-| `OPENAI_API_KEY` | כן, ל-AI חי | מפתח הספק |
-| `OPENAI_MODEL` | לפי `core/llm.py` | מודל השפה |
-| `OPENAI_BASE_URL` | לא | ספק אחר שתואם ל-OpenAI |
-| `OPENAI_TRANSCRIBE_MODEL` | לא | תמלול, ברירת מחדל `gpt-transcribe` |
-| `OPENAI_TTS_MODEL` | לא | השמעה, ברירת מחדל `gpt-4o-mini-tts` |
-| `OPENAI_TTS_VOICE` | לא | קול, ברירת מחדל `alloy` |
+## Hosting the public demo
 
-הספק הודיע שמודל ההשמעה `gpt-4o-mini-tts` ייסגר ב-6 בינואר 2027.
+`render.yaml` deploys the app to [Render](https://render.com) as a free web service. The API key is entered in Render's settings only, never in the repository.
 
-### שימוש ב-Gemini
+With `--public` (used by `render.yaml`) the server:
 
-מפתח אחד של Gemini API מספיק לטקסט, לתמונות ולקול:
+- listens on the host's `$PORT`, with a `/healthz` check;
+- limits AI calls per visitor per hour and for everyone per day (`DEMO_AI_PER_VISITOR`, `DEMO_AI_PER_DAY`), so the key's quota can't be drained;
+- puts the demo data back 30 minutes after a visitor changes it (`DEMO_RESET_MINUTES`).
 
-```
-OPENAI_API_KEY=
-OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-OPENAI_MODEL=gemini-3.8-flash
-```
+The microphone works on the hosted HTTPS link as well as on `localhost`.
 
-אם רק הקול של גוגל והטקסט אצל ספק אחר, מגדירים את מפתח הקול בנפרד ב-`GEMINI_API_KEY`. אפשר לשנות גם את `GEMINI_TTS_VOICE` (ברירת מחדל `Kore`), `GEMINI_TTS_MODEL` ו-`GEMINI_TRANSCRIBE_MODEL`.
+## Team
 
-בדיקת קול עם המפתח האמיתי: `python -m core.audio`
+| | Part |
+|---|---|
+| **Leonid** | Grounded employee chat and its answer checks (`core/knowledge_chat.py`), the shared model wrapper (`core/llm.py`), the phone web app and its API (`web/`): connecting the team's design to the backend, the talking customer and voice replies |
+| **Or** | Knowledge store and manager intake: drafts, checks, approval (`core/store.py`, `core/ingestion.py`), demo data |
+| **Anita** | Practice simulation and evaluation (`core/simulation.py`) |
+| **Ilai** | Speech-to-text and text-to-speech (`core/audio.py`) |
 
-## מצב בדיקה ללא AI
+The app's visual design was made by the team.
 
-`HIT_DEV_MOCK=1` מפעיל תשובות קבועות מ-`dev/mock_backend.py`, ורק עבור רכיבים שעדיין לא מוזגו. על המסך מופיעה אזהרה שזה לא AI חי.
+## Limits (honest list)
 
-```bash
-HIT_DEV_MOCK=1 streamlit run app.py                # macOS / Linux
-$env:HIT_DEV_MOCK=1; streamlit run app.py          # PowerShell
-```
+- All data is demo data, and the allergen details are synthetic. This is not verified manufacturer information.
+- No user accounts. The screens are not a permission system.
+- Practice scores are for training only, not an employee assessment.
+- Voice recordings are sent to the AI provider for transcription.
+- No measured effect on real sales or training yet.
 
-אחרי מיזוג כל הרכיבים מוחקים את ההפעלה שלו ב-`ui/simulator.py` (הפונקציה `_load`). הבדיקות האוטומטיות משתמשות ב-`dev/mock_backend.py`, ולכן הקובץ עצמו יכול להישאר.
-
-## בדיקות
-
-```bash
-python -m pytest -q
-```
-
-הבדיקות לא קוראות ל-API אמיתי. רכיב שעדיין לא מוזג מסומן `skipped`.
-
-אחרי המיזוג בודקים ידנית עם מפתח אמיתי:
-
-- [ ] מבצע שהמנהל אישר מופיע בתשובת הצ'אט
-- [ ] סימולציה מלאה מסתיימת במשוב
-- [ ] "התחל את התרגול הבא" פותח שיחה חדשה
-- [ ] שאלה על אלרגן לא ידוע לא מקבלת תשובה מומצאת
-- [ ] בלי מפתח מופיעה שגיאה ברורה והאפליקציה לא קורסת
-- [ ] הקלטה והשמעה בעברית, אם מציגים קול
-
-## תרחיש הדמו
-
-1. ניהול ידע: מזינים מבצע בשפה חופשית, בודקים את הטיוטה ומאשרים.
-2. עוזר לעובד: שואלים על המבצע ומראים את המקור.
-3. עוזר לעובד: שואלים על אלרגנים חסרים ומראים שאין המצאה.
-4. סימולציית הכשרה: עונים ללקוח כמה פעמים ומקבלים משוב.
-5. מתחילים את התרגול המומלץ.
-
-## מגבלות
-
-- אין אימות משתמשים. המעבר בין המסכים אינו מנגנון הרשאות.
-- הציונים הם מדדי תרגול, לא הערכה רשמית של עובד.
-- קול הוא תוספת ניסיונית. ההקלטה נשלחת לספק ה-AI לתמלול.
-- לא נמדד שיפור במכירות או בהכשרה.
-- האיורים ב-`assets/` מקוריים ונוצרו עבור הפרויקט.
+More setup details in Hebrew, including the earlier Streamlit version: [README.he.md](README.he.md).

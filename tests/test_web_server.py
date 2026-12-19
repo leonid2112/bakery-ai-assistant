@@ -185,3 +185,54 @@ def test_feedback_comes_with_the_scenario_policies():
     assert [p["id"] for p in server._policies_for("complaint", knowledge)] == ["policy-001"]
     assert [p["id"] for p in server._policies_for("recommendation", knowledge)] == ["policy-005"]
     assert [p["id"] for p in server._policies_for("promotion", knowledge)] == ["policy-005"]
+
+
+# ---------------------------------------------------------------------------
+# Public demo mode (hosted link): health check, usage limits, data reset
+# ---------------------------------------------------------------------------
+
+def test_health_check_and_status_report_demo_mode(base_url):
+    assert call(base_url, "/healthz") == (200, {"ok": True})
+    assert call(base_url, "/api/status")[1]["public_demo"] is False
+
+
+def test_public_demo_limits_ai_calls_per_visitor(base_url, monkeypatch):
+    monkeypatch.setattr(server, "GUARD", server.DemoGuard())
+    server.GUARD.enabled = True
+    monkeypatch.setattr(server, "PER_VISITOR_LIMIT", 2)
+    monkeypatch.setattr(knowledge_chat, "answer_question",
+                        lambda q, h, k: {"answer": "תשובה", "source_ids": []})
+    assert call(base_url, "/api/chat", {"question": "שאלה"})[0] == 200
+    assert call(base_url, "/api/chat", {"question": "שאלה"})[0] == 200
+    status, body = call(base_url, "/api/chat", {"question": "שאלה"})
+    assert status == 429 and "מכסת" in body["error"]
+    assert call(base_url, "/api/knowledge")[0] == 200  # browsing is never limited
+
+
+def test_demo_guard_daily_limit_and_new_day():
+    guard = server.DemoGuard()
+    guard.enabled = True
+    day1 = 1_000_000.0
+    for i in range(server.DAILY_LIMIT):
+        assert guard.allow(f"v{i}", day1) is None
+    assert "יומית" in guard.allow("someone", day1)
+    assert guard.allow("someone", day1 + 86400) is None
+
+
+def test_demo_guard_is_off_on_a_local_run():
+    guard = server.DemoGuard()
+    assert all(guard.allow("me") is None for _ in range(server.PER_VISITOR_LIMIT + 5))
+
+
+def test_changed_demo_data_is_put_back_after_the_reset_time(base_url, monkeypatch):
+    knowledge = store.read_knowledge()
+    store.save_knowledge(knowledge)
+    assert store.is_runtime_copy_active()
+    guard = server.DemoGuard()
+    guard.reset_if_stale(now=10**12)
+    assert store.is_runtime_copy_active()  # off on a local run: nothing is reset
+    guard.enabled = True
+    guard.reset_if_stale()
+    assert store.is_runtime_copy_active()  # a fresh change stays
+    guard.reset_if_stale(now=10**12)
+    assert not store.is_runtime_copy_active()

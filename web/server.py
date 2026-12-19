@@ -14,6 +14,8 @@ direct search) when it is not.
 Run from the project folder:
     python -m web.server            # http://localhost:8000 (this computer only)
     python -m web.server --lan      # also reachable from a phone on the same Wi-Fi
+    python -m web.server --public   # hosted demo: listens on $PORT, limits AI use,
+                                    # and puts the demo data back after a while
 Standard library only, plus python-dotenv (already in requirements.txt).
 """
 
@@ -26,7 +28,9 @@ import json
 import os
 import socket
 import threading
+import time
 import uuid
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -43,7 +47,61 @@ MAX_BODY_BYTES = 64 * 1024
 MAX_AUDIO_BODY_BYTES = 8 * 1024 * 1024  # a recording, base64-encoded (core.audio caps it at 10 MB raw)
 MAX_SIMULATIONS = 200
 
+# Public demo mode (--public or PUBLIC_DEMO=1): anyone with the link can use it,
+# so AI calls are limited and the shared demo data does not stay changed for long.
+AI_PATHS = {"/api/chat", "/api/promotion/draft", "/api/sim/start", "/api/sim/advance",
+            "/api/sim/evaluate", "/api/audio/transcribe", "/api/audio/speak"}
+PER_VISITOR_LIMIT = int(os.environ.get("DEMO_AI_PER_VISITOR", "60"))   # AI calls per visitor per hour
+DAILY_LIMIT = int(os.environ.get("DEMO_AI_PER_DAY", "1500"))           # AI calls for everyone per day
+RESET_AFTER_SECONDS = int(os.environ.get("DEMO_RESET_MINUTES", "30")) * 60
+
 from core import audio, ingestion, knowledge_chat, llm, simulation, store
+
+class DemoGuard:
+    """Usage limits and automatic data reset for the public demo. Off on a local run."""
+
+    def __init__(self) -> None:
+        self.enabled = False
+        self._lock = threading.Lock()
+        self._visitors: dict[str, deque] = {}
+        self._day = ""
+        self._day_count = 0
+
+    def allow(self, visitor: str, now: float | None = None) -> str | None:
+        """None if this AI call may run, else the Hebrew reason it may not."""
+        if not self.enabled:
+            return None
+        now = time.time() if now is None else now
+        with self._lock:
+            day = time.strftime("%Y-%m-%d", time.gmtime(now))
+            if day != self._day:
+                self._day, self._day_count = day, 0
+            if self._day_count >= DAILY_LIMIT:
+                return "הדמו הגיע למכסת השימוש היומית ב-AI. נסו שוב מחר."
+            calls = self._visitors.setdefault(visitor, deque())
+            while calls and now - calls[0] > 3600:
+                calls.popleft()
+            if len(calls) >= PER_VISITOR_LIMIT:
+                return "הגעתם למכסת השימוש ב-AI בדמו לשעה הקרובה. נסו שוב מאוחר יותר."
+            calls.append(now)
+            self._day_count += 1
+            if len(self._visitors) > 5000:  # forget idle visitors
+                self._visitors = {k: v for k, v in self._visitors.items() if v and now - v[-1] < 3600}
+            return None
+
+    def reset_if_stale(self, now: float | None = None) -> None:
+        """Put the demo data back once a visitor's change is older than the reset time."""
+        if not self.enabled or not store.is_runtime_copy_active():
+            return
+        now = time.time() if now is None else now
+        try:
+            if now - Path(store.RUNTIME_PATH).stat().st_mtime > RESET_AFTER_SECONDS:
+                store.reset_to_seed()
+        except OSError:
+            pass
+
+
+GUARD = DemoGuard()
 
 # Running simulations: id -> {"state": dict, "snapshot": knowledge at start}.
 # The snapshot keeps feedback consistent even if the manager edits the store meanwhile.
@@ -65,7 +123,12 @@ class ApiError(Exception):
 def api_status(_body: dict) -> dict:
     model = os.environ.get("OPENAI_MODEL", "").strip()
     has_key = bool(os.environ.get("OPENAI_API_KEY", "").strip())
-    return {"ai": bool(model and has_key), "model": model if has_key else "", "voice": audio.is_configured()}
+    return {"ai": bool(model and has_key), "model": model if has_key else "", "voice": audio.is_configured(),
+            "public_demo": GUARD.enabled}
+
+
+def api_health(_body: dict) -> dict:
+    return {"ok": True}
 
 
 def api_knowledge(_body: dict) -> dict:
@@ -156,6 +219,7 @@ def api_audio_speak(body: dict) -> dict:
 
 ROUTES = {
     ("GET", "/api/status"): api_status,
+    ("GET", "/healthz"): api_health,
     ("GET", "/api/knowledge"): api_knowledge,
     ("POST", "/api/chat"): api_chat,
     ("POST", "/api/promotion/draft"): api_promotion_draft,
@@ -269,7 +333,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._api(handler, body if isinstance(body, dict) else {})
 
+    def _visitor(self) -> str:
+        # Behind the host's proxy the visitor's address is the last X-Forwarded-For entry.
+        forwarded = self.headers.get("X-Forwarded-For", "")
+        return forwarded.split(",")[-1].strip() or self.client_address[0]
+
     def _api(self, handler, body: dict) -> None:
+        path = self.path.split("?", 1)[0]
+        GUARD.reset_if_stale()
+        if path in AI_PATHS:
+            refused = GUARD.allow(self._visitor())
+            if refused:
+                self._json(429, {"error": refused})
+                return
         try:
             self._json(200, handler(body))
         except Exception as exc:  # never show a stack trace on screen
@@ -324,10 +400,18 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--lan", action="store_true",
                         help="also listen on the local network (to open it from a phone)")
+    parser.add_argument("--public", action="store_true",
+                        help="hosted demo: listen on $PORT, limit AI use, reset the demo data")
     args = parser.parse_args()
-    server = make_server("0.0.0.0" if args.lan else "127.0.0.1", args.port)
+    public = args.public or os.environ.get("PUBLIC_DEMO", "").strip() == "1"
+    GUARD.enabled = public
+    port = int(os.environ.get("PORT") or args.port) if public else args.port
+    server = make_server("0.0.0.0" if (args.lan or public) else "127.0.0.1", port)
     status = api_status({})
-    print(f"עוזר המאפייה פועל: http://localhost:{args.port}", flush=True)
+    print(f"עוזר המאפייה פועל: http://localhost:{port}", flush=True)
+    if public:
+        print(f"מצב דמו ציבורי: עד {PER_VISITOR_LIMIT} קריאות AI למבקר בשעה, {DAILY_LIMIT} ביום, "
+              f"איפוס נתונים אחרי {RESET_AFTER_SECONDS // 60} דקות", flush=True)
     if args.lan:
         print(f"מהטלפון (אותה רשת Wi-Fi): http://{_lan_address()}:{args.port}", flush=True)
     print("AI חי: " + (status["model"] if status["ai"] else "לא מוגדר מפתח – הצ'אט יעבוד בחיפוש ישיר במאגר"), flush=True)
